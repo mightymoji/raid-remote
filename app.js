@@ -679,6 +679,8 @@ async function setOption(change) {
   try { choices = await ask('saveChoices', { choices: { ...choices, ...change } }); } catch (e) { $('settingsError').textContent = e.message; }
   drawSettings();
 }
+// A background for the search bar once it's stuck to the top.
+new IntersectionObserver(([e]) => document.querySelector('.tools').classList.toggle('stuck', !e.isIntersecting && e.boundingClientRect.height > 0)).observe(document.querySelector('#list > .top'));
 $('settings').onclick = () => { $('settingsError').textContent = ''; drawSettings(); $('settingsDialog').showModal(); };
 $('settingsClose').onclick = () => $('settingsDialog').close();
 $('optSend').onchange = () => setOption({ sendToRaid: $('optSend').checked, ...!$('optSend').checked && { instant: false } });

@@ -241,3 +241,36 @@ a.button { color: inherit; border-radius: 4px; display: flex; align-items: cente
 .lock svg { flex: none; opacity: .45; }
 .stats.raise .lock[aria-pressed=true] { color: var(--gold); border-color: var(--gold); }
 .lock[aria-pressed=true] svg { opacity: 1; }
+html { scrollbar-color: var(--line) transparent; }
+
+/* On a computer or a tablet on its side: the menu goes to the side */
+@media (min-width: 960px) {
+  body:has(#nav:not([hidden])) { padding-left: 208px; }
+  main { max-width: 1240px; padding: 28px 32px 40px; }
+  #nav { inset: 0 auto 0 0; width: 208px; flex-direction: column; justify-content: flex-start; gap: 2px; padding: 20px 12px; border-top: 0; border-right: 1px solid var(--line); }
+  #nav::before { content: "Raid Remote"; display: flex; align-items: center; height: 34px; margin: 0 0 20px 8px; padding-left: 45px; background: url(icon.png) 0 / 34px no-repeat; font-size: 16px; font-weight: 600; }
+  :root[data-on=phone] #nav::before { content: "Raid Remote Go"; }
+  #nav :is(a, button) { flex: none; max-width: none; min-height: 42px; display: flex; place-content: normal; align-items: center; justify-content: flex-start; gap: 12px; padding: 0 12px; font-size: 14px; border-radius: 4px; }
+  #nav :is(a, button):hover { color: var(--ink); background: rgb(255 255 255 / .04); }
+  #nav :is(a, button)[aria-current] { color: var(--gold); background: color-mix(in srgb, var(--gold) 11%, transparent); box-shadow: inset 2px 0 var(--gold); border-radius: 4px; }
+  #nav svg { width: 19px; height: 19px; }
+  .cards { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
+  .bar { align-items: center; }
+  .tools { grid-template-columns: minmax(220px, 360px) 1fr; align-items: center; }
+  .tools #filtered { grid-column: 1 / -1; margin: 0; }
+  main > .wide, #bestTeam .wide, #teamResult .wide { width: auto; min-width: 280px; }
+  .picks { max-width: 760px; }
+  .info, #stageInfo > * { max-width: 760px; }
+  .members { max-width: 760px; }
+}
+
+/* Search, stars and filter stay in reach while the champions scroll */
+.tools { position: sticky; z-index: 1; top: env(safe-area-inset-top); margin: 0 -14px 6px; padding: 8px 14px 10px; border-bottom: 1px solid transparent; }
+.tools.stuck { border-color: var(--line); background: var(--ground); box-shadow: 0 8px 20px rgb(0 0 0 / .45); }
+#pickSearch { position: sticky; z-index: 1; top: 0; box-shadow: 0 -18px 0 4px var(--panel), 0 8px 16px var(--panel); }
+body::before { content: ""; position: fixed; z-index: 2; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--ground); }
+@media (max-width: 759px) {
+  #ranks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #ranks button { flex: none; padding-inline: 12px; }
+}
+@media (min-width: 960px) { .tools { margin: 0 -32px 6px; padding: 10px 32px; } }
