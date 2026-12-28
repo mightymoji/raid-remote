@@ -789,15 +789,23 @@ function openTrial(c, place, build, stat, done) {
   $('tryDialog').showModal();
   if (stat) raise(stat); else drawTrial();
 }
+/** Is it the gear, or can nobody get there? tops: what perfect gear gives. Glyphs aren't in that, so it gets some room. */
+function outlook(name, wanted, tops = {}, anyone = false) {
+  const over = Object.entries(wanted).filter(([s, v]) => tops[s] && v > tops[s] * 1.1), close = Object.entries(wanted).filter(([s, v]) => tops[s] && v > tops[s] * 0.85);
+  const top = list => list.map(([s]) => `${statNames[s]} ${showStat(s, tops[s])}`).join(', ');
+  if (over.length) return { never: true, text: `No gear in the game gets there: perfect gear gives ${name} about ${top(over)}.` };
+  if (close.length) return { text: `Only near-perfect gear gets there. The best possible for ${name} is about ${top(close)}.` };
+  return { text: `More gear or upgrades may be required. That's normal while an account is still growing.${anyone ? '' : ' You can also allow gear that other champions are wearing.'}` };
+}
 /** Looks for gear that gives every stat the player chose. */
 async function findWanted() {
   const job = trial, short = (s, v) => `${statNames[s]} ${showStat(s, v)}`;
   Object.assign(job, { busy: true, stat: null, note: '', error: '' });
   drawTrial();
   try {
-    const { build, met, certain, limits: most } = await ask('raiseStat', { champion: job.c.id, place: job.place, raised: job.wanted, anyone: job.anyone, locked: job.locked });
+    const { build, met, certain, limits: most, ceilings } = await ask('raiseStat', { champion: job.c.id, place: job.place, raised: job.wanted, anyone: job.anyone, locked: job.locked });
     const missed = Object.entries(job.wanted).filter(([s, v]) => build.stats[s] < v), alone = Object.entries(most ?? {});
-    Object.assign(job, { shown: build, raised: { ...build.raised }, choosing: false, met, certain, note: met ? slipped(job.locked, build) : (alone.length ? `The most your gear can give is ${alone.map(([s, v]) => short(s, v)).join(' and ')}, even without the other stats.` : 'Your gear can reach each of these alone, but I found no way to get them all together.')
+    Object.assign(job, { shown: build, raised: { ...build.raised }, choosing: false, met, certain, outlook: met ? null : outlook(job.c.name, job.wanted, ceilings, job.anyone), note: met ? slipped(job.locked, build) : (alone.length ? `The most your gear can give is ${alone.map(([s, v]) => short(s, v)).join(' and ')}, even without the other stats.` : 'Your gear can reach each of these alone, but I found no way to get them all together.')
       + (missed.length ? ` This is the closest: ${missed.map(([s, v]) => `${short(s, Math.round(build.stats[s]))} instead of ${showStat(s, v)}`).join(', ')}.` : ' This is the closest.') + ` ${slipped(job.locked, build)}`.trimEnd() });
   } catch (e) { job.error = e.message; }
   job.busy = false;
@@ -809,9 +817,10 @@ async function raise(stat) {
   Object.assign(job, { busy: true, stat, note: '', error: '', met: undefined });
   drawTrial();
   try {
-    const { build, most } = await ask('raiseStat', { champion: job.c.id, place: job.place, raised, stat, anyone: job.anyone, locked: job.locked });
+    const { build, most, ceilings } = await ask('raiseStat', { champion: job.c.id, place: job.place, raised, stat, anyone: job.anyone, locked: job.locked });
     if (build) { job.shown = build; job.raised = { ...build.raised }; }
     if (most != null) job.note = build ? `${statNames[stat]} ${showStat(stat, most)} is the most your gear allows here.` : `Your gear can't raise ${statNames[stat]} any further without losing what this build needs${Object.keys(job.locked).length ? ' or what you locked' : ''}.`;
+    if (most != null) job.note += ' ' + outlook(job.c.name, { [stat]: raised[stat] }, ceilings, true).text;
     if (build) job.note = [job.note, slipped(job.locked, build)].filter(Boolean).join(' ');
   } catch (e) { job.error = e.message; }
   job.busy = false;
@@ -834,7 +843,8 @@ function drawTrial() {
   }
   $('tryBody').replaceChildren(...[
     el('p', { className: 'soft', textContent: `${c.name}, compared with the suggested build.` }),
-    !busy && trial.met !== undefined && el('p', { className: `verdict ${trial.met ? 'Likely' : 'NotYet'}`, textContent: trial.met ? 'Possible! This gear reaches everything you asked for.' : trial.certain ? 'Impossible combo with the gear it may use.' : 'No combo found. I checked the most promising gear, not every mix.' }),
+    !busy && trial.met !== undefined && el('p', { className: `verdict ${trial.met ? 'Likely' : 'NotYet'}`, textContent: trial.met ? 'Possible! This gear reaches everything you asked for.' : trial.outlook.never ? 'Impossible combo.' : trial.certain ? 'Not possible with your gear yet.' : 'No combo found. I checked the most promising gear, not every mix.' }),
+    !busy && trial.met === false && el('p', { className: 'info', textContent: trial.outlook.text }),
     busy ? el('p', { textContent: `Looking for gear with more ${statNames[stat]}...` }) : changed && el('div', { className: 'info trade' },
       el('p', {}, el('b', { className: 'up', textContent: 'You gain: ' }), list(true) || 'nothing'), el('p', {}, el('b', { className: 'down', textContent: 'You give up: ' }), list(false) || 'nothing')),
     !busy && note && el('p', { className: 'flag', textContent: note }), error && el('p', { className: 'error', textContent: error }),
