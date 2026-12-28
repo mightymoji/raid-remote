@@ -166,7 +166,7 @@ function drawList() {
   $('filtered').hidden = !parts.length;
   $('filter').setAttribute('aria-pressed', parts.length > 0);
   $('empty').hidden = found.length > 0;
-  $('empty').textContent = champions.length ? 'No champions match.' : 'No account data yet. Tap Sync to read your account on the PC.';
+  $('empty').textContent = champions.length ? 'No champions match.' : 'No account data yet. Tap Sync, or use the button on the PC.';
 }
 $('search').oninput = drawList;
 

@@ -87,8 +87,8 @@ button:disabled { opacity: .6; }
 
 /* Pages at the bottom, within thumb reach */
 #nav { position: fixed; z-index: 1; inset: auto 0 0; display: flex; justify-content: center; gap: 4px; padding: 6px max(10px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 6px) max(10px, env(safe-area-inset-left)); border-top: 2px solid var(--bronze); background: #0f1c2e; }
-#nav a { flex: 1; max-width: 220px; min-height: 48px; display: grid; place-items: center; border-radius: 6px; color: var(--soft); text-decoration: none; font: 700 18px "Avenir Next Condensed", "Arial Narrow", "Segoe UI", sans-serif; }
-#nav a[aria-current] { color: var(--on-gold); background: linear-gradient(#ffd45c, #dc9414); }
+#nav :is(a, button) { flex: 1; max-width: 220px; min-height: 48px; display: grid; place-items: center; border-radius: 6px; color: var(--soft); text-decoration: none; font: 700 18px "Avenir Next Condensed", "Arial Narrow", "Segoe UI", sans-serif; }
+#nav :is(a, button)[aria-current] { color: var(--on-gold); background: linear-gradient(#ffd45c, #dc9414); }
 
 .bar { display: flex; gap: 8px; justify-content: space-between; align-items: start; }
 .bar > button { flex: none; }
@@ -222,4 +222,7 @@ dialog h2 { margin-top: 0; }
 a.button { color: inherit; border-radius: 6px; display: flex; align-items: center; justify-content: center; text-decoration: none; }
 #bring ol { padding-left: 22px; line-height: 1.6; }
 #bringFile { width: 100%; }
-.top > .row { flex-shrink: 0; }
+.top > .row { display: flex; flex: none; width: auto; margin-left: auto; }
+#nav :is(a, button) { flex: 1 1 auto; padding: 0 4px; }
+#nav button { border: 0; background: none; box-shadow: none; }
+@media (max-width: 380px) { #nav { gap: 2px; padding-inline: 4px; } #nav :is(a, button) { font-size: 16px; } }
