@@ -502,7 +502,7 @@ function drawChampion() {
     el('p', { className: 'fine', textContent: "An estimate with average luck. Passives, poison, burns and shields aren't counted." }))]);
 
   const place = build && { goal: build.goal }, c = current, done = b => { builds = builds.map(x => x.goal === b.goal ? b : x); if (current === c) drawChampion(); };
-  const stats = build ? statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null) : worn && !tab ? statsTable(worn.stats) : null;
+  const stats = build ? statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)) : worn && !tab ? statsTable(worn.stats) : null;
   $('statsTitle').hidden = $('stats').hidden = !stats;
   if (stats) { $('stats').className = stats.className; $('stats').replaceChildren(...stats.childNodes); }
   $('swaps').replaceChildren(...build ? [raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), ...swapList(build), sendButton(current, build)].filter(Boolean) : []);
@@ -568,7 +568,7 @@ async function drawBuild() {
     ...flagsOf(build),
     el('div', { className: 'board' }, ...boardOf(c, build.gear, true, () => wearing)),
     el('p', { className: 'sets', textContent: build.sets.length ? `Sets: ${build.sets.join(', ')}` : 'No complete sets' }),
-    ...[statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), ...swapList(build), sendButton(c, build)].filter(Boolean),
+    ...[statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), ...swapList(build), sendButton(c, build)].filter(Boolean),
     el('button', { type: 'button', className: 'wide', textContent: `Open ${c.name}'s page`, onclick: () => { $('buildDialog').close(); openPage(`#/champion/${c.id}`); } }));
   $('buildDialog').scrollTop = 0;
   $('buildPrev').disabled = at === 0;
@@ -752,11 +752,40 @@ const steps = { Health: v => v * 0.1, Attack: v => v * 0.1, Defense: v => v * 0.
 const raisable = b => b && !b.goal.startsWith('Solo ') && !(status.syncedAt && new Date(b.gearFrom) < new Date(status.syncedAt));
 /** Under a suggested build's stats. */
 const raiseHint = (c, place, build, done) => el('div', { className: 'raiseHint' }, el('button', { type: 'button', className: 'wide', textContent: 'Choose the stats I want', onclick: () => openTrial(c, place, build, null, done) }),
-  el('p', { className: 'soft', textContent: 'Or tap + to raise one stat a bit. Nothing changes until you keep it.' }));
+  el('p', { className: 'soft', textContent: 'Or tap + to raise one stat a bit. Tap a stat\'s name to lock it, so a change won\'t lower it. Nothing changes until you keep it.' }));
+/** Locked stats: asking for more of another stat may not cost these. They belong to one suggestion, and are forgotten when the app closes. */
+const locks = new Map();
+function locksOf(c, build) {
+  const key = JSON.stringify([c.id, (build.suggested ?? build).gear.map(g => g.gearId)]);
+  if (!locks.has(key)) locks.set(key, {});
+  return locks.get(key);
+}
+const lockIcon = on => {
+  const make = (tag, props) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in props) e.setAttribute(k, props[k]); return e; };
+  const s = make('svg', { viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': 'true' });
+  s.append(make('path', { d: on ? 'M5 7V5a3 3 0 0 1 6 0v2' : 'M5 7V4.500a3 3 0 0 1 5.800-1', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.800 }), make('rect', { x: 3, y: 7, width: 10, height: 7.500, rx: 1.500, fill: 'currentColor' }));
+  return s;
+};
+/** The stat's name, as a button that locks it at what it is now. */
+function lockButton(s, value, mine) {
+  const b = el('button', { type: 'button', className: 'lock', onclick: () => { if (s in mine) delete mine[s]; else mine[s] = Math.floor(value); draw(); } });
+  const draw = () => { b.setAttribute('aria-pressed', s in mine); b.setAttribute('aria-label', `Lock ${statNames[s]}`); b.replaceChildren(lockIcon(s in mine), statNames[s]); };
+  b.redraw = draw;
+  draw();
+  return b;
+}
+// Locks changed while trying show on the page behind it too.
+$('tryDialog').addEventListener('close', () => { for (const b of document.querySelectorAll('.lock')) b.redraw(); });
+const lockedText = mine => Object.entries(mine).map(([s, v]) => `${statNames[s]} ${showStat(s, v)}`).join(', ');
+/** Which locked stats had to give a little. */
+function slipped(mine, build) {
+  const less = Object.entries(mine).filter(([s, v]) => Math.floor(build.stats[s]) < v).map(([s, v]) => `${statNames[s]} ${showStat(s, Math.floor(build.stats[s]))} (was ${showStat(s, v)})`);
+  return less.length ? `Locked, but had to drop a bit: ${less.join(', ')}.` : '';
+}
 let trial = null;
 /** place: where the build is shown. done: called with the build after keeping one or going back. */
 function openTrial(c, place, build, stat, done) {
-  trial = { c, place, done, saved: build, base: build.suggested ?? build, shown: build, raised: { ...build.raised }, wanted: { ...build.raised }, anyone: false, choosing: !stat, busy: false, note: '', error: '' };
+  trial = { c, place, done, saved: build, base: build.suggested ?? build, shown: build, raised: { ...build.raised }, wanted: { ...build.raised }, anyone: false, choosing: !stat, busy: false, note: '', error: '', locked: locksOf(c, build) };
   $('tryDialog').showModal();
   if (stat) raise(stat); else drawTrial();
 }
@@ -766,10 +795,10 @@ async function findWanted() {
   Object.assign(job, { busy: true, stat: null, note: '', error: '' });
   drawTrial();
   try {
-    const { build, met, certain, limits: most } = await ask('raiseStat', { champion: job.c.id, place: job.place, raised: job.wanted, anyone: job.anyone });
+    const { build, met, certain, limits: most } = await ask('raiseStat', { champion: job.c.id, place: job.place, raised: job.wanted, anyone: job.anyone, locked: job.locked });
     const missed = Object.entries(job.wanted).filter(([s, v]) => build.stats[s] < v), alone = Object.entries(most ?? {});
-    Object.assign(job, { shown: build, raised: { ...build.raised }, choosing: false, met, certain, note: met ? '' : (alone.length ? `The most your gear can give is ${alone.map(([s, v]) => short(s, v)).join(' and ')}, even without the other stats.` : 'Your gear can reach each of these alone, but I found no way to get them all together.')
-      + ` This is the closest: ${missed.map(([s, v]) => `${short(s, Math.round(build.stats[s]))} instead of ${showStat(s, v)}`).join(', ')}.` });
+    Object.assign(job, { shown: build, raised: { ...build.raised }, choosing: false, met, certain, note: met ? slipped(job.locked, build) : (alone.length ? `The most your gear can give is ${alone.map(([s, v]) => short(s, v)).join(' and ')}, even without the other stats.` : 'Your gear can reach each of these alone, but I found no way to get them all together.')
+      + (missed.length ? ` This is the closest: ${missed.map(([s, v]) => `${short(s, Math.round(build.stats[s]))} instead of ${showStat(s, v)}`).join(', ')}.` : ' This is the closest.') + ` ${slipped(job.locked, build)}`.trimEnd() });
   } catch (e) { job.error = e.message; }
   job.busy = false;
   if (trial === job) drawTrial();
@@ -780,9 +809,10 @@ async function raise(stat) {
   Object.assign(job, { busy: true, stat, note: '', error: '', met: undefined });
   drawTrial();
   try {
-    const { build, most } = await ask('raiseStat', { champion: job.c.id, place: job.place, raised, stat, anyone: job.anyone });
+    const { build, most } = await ask('raiseStat', { champion: job.c.id, place: job.place, raised, stat, anyone: job.anyone, locked: job.locked });
     if (build) { job.shown = build; job.raised = { ...build.raised }; }
-    if (most != null) job.note = build ? `${statNames[stat]} ${showStat(stat, most)} is the most your gear allows here.` : `Your gear can't raise ${statNames[stat]} any further without losing what this build needs.`;
+    if (most != null) job.note = build ? `${statNames[stat]} ${showStat(stat, most)} is the most your gear allows here.` : `Your gear can't raise ${statNames[stat]} any further without losing what this build needs${Object.keys(job.locked).length ? ' or what you locked' : ''}.`;
+    if (build) job.note = [job.note, slipped(job.locked, build)].filter(Boolean).join(' ');
   } catch (e) { job.error = e.message; }
   job.busy = false;
   if (trial === job) drawTrial();
@@ -795,8 +825,9 @@ function drawTrial() {
   $('tryYes').textContent = trial.choosing ? (busy ? 'Searching...' : 'Find gear') : 'Keep this version';
   if (trial.choosing) {
     const anyone = el('input', { type: 'checkbox', checked: trial.anyone, onchange: () => { trial.anyone = anyone.checked; } });
-    $('tryBody').replaceChildren(el('p', { className: 'soft', textContent: `The least ${c.name} should have. Leave the rest on Any. The small numbers are what this build gives.` }), ...statSliders(trial.wanted, saved.stats),
-      el('label', { className: 'switch' }, anyone, el('span', { textContent: 'Also use gear other champions are wearing' })), el('p', { className: 'error', textContent: error }));
+    $('tryBody').replaceChildren(...[el('p', { className: 'soft', textContent: `The least ${c.name} should have. Leave the rest on Any. The small numbers are what this build gives.` }), ...statSliders(trial.wanted, saved.stats),
+      Object.keys(trial.locked).length > 0 && el('p', { className: 'flag', textContent: `Locked: ${lockedText(trial.locked)}. These stay the same, or within 5% if there's no other way.` }),
+      el('label', { className: 'switch' }, anyone, el('span', { textContent: 'Also use gear other champions are wearing' })), el('p', { className: 'error', textContent: error })].filter(Boolean));
     $('tryNo').textContent = 'Close';
     $('tryNo').disabled = $('tryYes').disabled = busy;
     return;
@@ -808,7 +839,7 @@ function drawTrial() {
       el('p', {}, el('b', { className: 'up', textContent: 'You gain: ' }), list(true) || 'nothing'), el('p', {}, el('b', { className: 'down', textContent: 'You give up: ' }), list(false) || 'nothing')),
     !busy && note && el('p', { className: 'flag', textContent: note }), error && el('p', { className: 'error', textContent: error }),
     el('button', { type: 'button', className: 'wide', textContent: 'Choose other stats', disabled: busy, onclick: () => { trial.choosing = true; trial.wanted = { ...trial.wanted, ...trial.met === undefined && trial.raised }; $('tryDialog').scrollTop = 0; drawTrial(); } }),
-    statsTable(base.stats, shown.stats, busy ? () => {} : raise, ['Suggested', 'Yours']),
+    statsTable(base.stats, shown.stats, busy ? () => {} : raise, ['Suggested', 'Yours'], trial.locked),
     other.length > 0 && el('h3', { textContent: `Uses ${other.length} other ${other.length === 1 ? 'piece' : 'pieces'}` }),
     other.length > 0 && el('ul', { className: 'swaps' }, ...other.map(g => el('li', {}, item(g))))].filter(Boolean));
   $('tryDialog').scrollTop = top;
@@ -829,13 +860,13 @@ function yourVersion(c, place, build, done) {
     el('button', { type: 'button', textContent: 'Back to suggested', onclick: async () => { try { done(await ask('backToSuggested', { champion: c.id, place })); } catch (e) { error.textContent = e.message; } } }), error);
 }
 
-/** Stats now, or now against a build. With raise, every stat gets a + that calls it. */
-function statsTable(now, after = null, raise = null, titles = ['Now', 'Build']) {
+/** Stats now, or now against a build. With raise, every stat gets a + that calls it, and a name that locks it in mine. */
+function statsTable(now, after = null, raise = null, titles = ['Now', 'Build'], mine = null) {
   const cell = (text, className = '') => el('span', { textContent: text, className });
   const rows = Object.entries(now).map(([s, before]) => {
     if (!after) return el('div', {}, cell(statNames[s] ?? s), cell(showStat(s, before), 'value'));
     const d = after[s] - before;
-    return el('div', {}, cell(statNames[s] ?? s), cell(showStat(s, before)), cell(showStat(s, after[s]), 'value'),
+    return el('div', {}, raise && mine ? lockButton(s, after[s], mine) : cell(statNames[s] ?? s), cell(showStat(s, before)), cell(showStat(s, after[s]), 'value'),
       cell(d === 0 ? 'same' : `${d > 0 ? '+' : '\u2212'}${showStat(s, Math.abs(d))}`, d > 0 ? 'up' : d < 0 ? 'down' : 'soft'),
       raise && el('button', { type: 'button', textContent: '+', ariaLabel: `Raise ${statNames[s] ?? s}`, disabled: s === 'CritRate' && after[s] >= 100, onclick: () => raise(s) }));
   });
