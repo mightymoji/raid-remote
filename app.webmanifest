@@ -1,9 +1,12 @@
 {
-  "name": "Raid Remote",
-  "short_name": "Raid Remote",
+  "name": "Raid Remote Go",
+  "short_name": "Raid Go",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0e1a2b",
-  "theme_color": "#0e1a2b",
-  "icons": [{ "src": "icon.png", "sizes": "180x180", "type": "image/png" }]
+  "background_color": "#0a211e",
+  "theme_color": "#0a211e",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }
