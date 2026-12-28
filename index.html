@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en" data-on="phone">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Raid Remote</title>
+<meta name="theme-color" content="#0e1a2b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Raid Remote">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<p id="offline" class="notice" role="status" hidden>Can't reach the PC. Check that it's on and the program is running. Trying again...</p>
+
+<main id="pair" hidden>
+  <h1>Connect to your PC</h1>
+  <p id="pairHow">Type the 6-digit pairing code shown on your PC.</p>
+  <p id="installAndroid" class="tip" hidden>Want it on your Home screen? Connect first. Then, in Chrome, tap the three dots at the top right and choose Add to Home screen.</p>
+  <p id="install" class="tip">Adding this to your Home Screen? Do that first: tap Share, then Add to Home Screen. Open it from there and type the code, because the Home Screen app connects separately.</p>
+  <form id="pairForm">
+    <label for="code">Pairing code</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+    <button class="main">Connect</button>
+    <p id="pairError" class="error" role="alert"></p>
+  </form>
+</main>
+
+<main id="bring" hidden>
+  <h1>Bring your account over</h1>
+  <p>This app finds builds without your PC. It works on an account scanned on the PC, which stays on this phone and is never uploaded.</p>
+  <p id="bringWait" class="info" hidden>Waiting for your PC's app to hand it over...</p>
+  <div id="bringReady" class="info" hidden>
+    <p id="bringText"></p>
+    <div class="row"><button id="bringNo">Cancel</button><button id="bringYes" class="main">Save on this phone</button></div>
+  </div>
+  <p id="bringError" class="error" role="alert"></p>
+  <ol>
+    <li>On your home Wi-Fi, open Raid Remote from your PC on this phone.</li>
+    <li>Tap Settings, then Open the app without the PC.</li>
+    <li>If nothing comes over, tap Save as a file there instead, and open that file here.</li>
+  </ol>
+  <label for="bringFile">Open a file from the PC's app</label>
+  <input id="bringFile" type="file">
+  <p class="tip">On iPhone and iPad, first add this page to your Home Screen (Share, then Add to Home Screen), open it from there, and use the file. The Home Screen app keeps its own data.</p>
+</main>
+
+<main id="list" hidden>
+  <header class="top">
+    <div>
+      <h1>Champions</h1>
+      <p id="synced" class="soft"></p>
+    </div>
+    <div class="row"><button id="settings">Settings</button><button id="sync">Sync</button></div>
+  </header>
+  <div class="tools">
+    <input id="search" type="search" placeholder="Search champions" aria-label="Search champions" autocomplete="off">
+    <div class="bar">
+      <div id="ranks" class="chips" role="group" aria-label="Stars"></div>
+      <button id="filter">Filter</button>
+    </div>
+    <p id="filtered" class="soft" hidden></p>
+  </div>
+  <ul id="champions" class="cards"></ul>
+  <p id="empty" class="soft" hidden></p>
+</main>
+
+<main id="champion" hidden>
+  <header class="top">
+    <button id="back">Back</button>
+    <div class="title">
+      <h1 id="name"></h1>
+      <p id="about" class="soft"></p>
+    </div>
+    <button id="keep"></button>
+  </header>
+  <div id="tabs" class="tabs" role="tablist" aria-label="Builds"></div>
+  <div id="setup"></div>
+  <div id="panel" class="sheet" role="tabpanel">
+    <section class="boardSide">
+      <div id="board" class="board"></div>
+      <p id="sets" class="center"></p>
+      <label class="switch"><input id="borrow" type="checkbox"> <span>Take gear off weaker champions with the same role, if it's clearly better</span></label>
+      <button id="find" class="main"></button>
+      <p id="findError" class="error" role="alert"></p>
+    </section>
+    <section>
+      <div id="flags"></div>
+      <div id="solo"></div>
+      <h2 id="statsTitle">Total stats</h2>
+      <div id="stats" class="stats" aria-live="polite"></div>
+      <div id="swaps"></div>
+      <div id="skills"></div>
+      <p id="fine" class="fine"></p>
+    </section>
+  </div>
+</main>
+
+<main id="stages" hidden>
+  <h1>Dungeons</h1>
+  <div id="stagePick"></div>
+  <div id="stageMode" class="chips kinds" role="group" aria-label="What to look for"></div>
+  <div id="stageInfo"></div>
+  <p id="stageError" class="error" role="alert"></p>
+  <button id="stageBest" class="main wide" hidden>Check the top 10 with their best gear</button>
+  <button id="bestFind" class="main wide" hidden></button>
+  <div id="bestTeam"></div>
+  <ul id="farmers" class="people"></ul>
+</main>
+
+<main id="teams" hidden>
+  <header class="top">
+    <h1>Teams</h1>
+    <button id="teamNew" class="main">New team</button>
+  </header>
+  <p id="teamsEmpty" class="soft">Pick up to five champions and choose who should be fastest, hit hardest and so on. The app then finds gear for all of them at once.</p>
+  <p id="teamsError" class="error" role="alert"></p>
+  <ul id="teamList" class="people"></ul>
+</main>
+
+<main id="team" hidden>
+  <header class="top">
+    <button id="teamBack">Back</button>
+    <div class="title"><input id="teamName" aria-label="Team name" maxlength="60" autocomplete="off"></div>
+    <button id="teamDelete">Delete</button>
+  </header>
+  <div id="members" class="members"></div>
+  <h2>Who should have the most?</h2>
+  <p class="soft">Tap a stat, then use the arrows. Number 1 gets the most of it.</p>
+  <div id="orderStats" class="chips" role="group" aria-label="Stats to put in order"></div>
+  <div id="orders"></div>
+  <button id="teamFind" class="main wide">Find gear for the team</button>
+  <p id="teamError" class="error" role="alert"></p>
+  <div id="teamResult"></div>
+</main>
+
+<nav id="nav" aria-label="Pages" hidden>
+  <a href="#/">Champions</a><a href="#/stages">Dungeons</a><a href="#/teams">Teams</a>
+</nav>
+
+<dialog id="filterDialog" aria-labelledby="filterTitle">
+  <h2 id="filterTitle">Filter champions</h2>
+  <h3>Show highest first</h3>
+  <div id="sorts" class="chips" role="group" aria-label="Sort by"></div>
+  <h3>At least</h3>
+  <div id="mins" class="mins"></div>
+  <p class="fine">Damage is the average per turn on one enemy without defense, with the gear they wear now.</p>
+  <div id="effects"></div>
+  <div class="row stick">
+    <button id="filterClear">Clear</button>
+    <button id="filterDone" class="main"></button>
+  </div>
+</dialog>
+<dialog id="pickDialog" aria-labelledby="pickTitle">
+  <h2 id="pickTitle">Add a champion</h2>
+  <input id="pickSearch" type="search" placeholder="Search champions" aria-label="Search champions" autocomplete="off">
+  <ul id="pickList" class="cards"></ul>
+  <button id="pickClose" class="wide">Close</button>
+</dialog>
+<dialog id="buildDialog" aria-labelledby="buildName">
+  <div id="buildSheet"></div>
+  <div class="row stick">
+    <button id="buildPrev">Previous</button>
+    <button id="buildNext">Next</button>
+    <button id="buildClose" class="main">Close</button>
+  </div>
+</dialog>
+<dialog id="sendDialog" aria-labelledby="sendTitle">
+  <h2 id="sendTitle">Send to Raid</h2>
+  <div id="sendBody" aria-live="polite"></div>
+  <label id="instantRow" class="switch"><input id="instant" type="checkbox"> <span>Instant: show all the gear at once</span></label>
+  <p id="instantNote" class="flag">Higher ban risk: this runs our own code inside the game, which Plarium hasn't approved. A game update can also make it fail or crash Raid. Only use it on an account you can afford to lose.</p>
+  <progress id="sendBar" aria-label="Progress"></progress>
+  <div class="row">
+    <button id="sendNo"></button>
+    <button id="sendYes" class="main"></button>
+  </div>
+  <button id="sendOff" class="wide plain">Turn Send to Raid off</button>
+</dialog>
+<dialog id="tryDialog" aria-labelledby="tryTitle">
+  <h2 id="tryTitle">Raise a stat</h2>
+  <div id="tryBody" aria-live="polite"></div>
+  <div class="row stick">
+    <button id="tryNo"></button>
+    <button id="tryYes" class="main">Keep this version</button>
+  </div>
+</dialog>
+<dialog id="setDialog" aria-labelledby="setTitle">
+  <h2 id="setTitle">Set team in Raid</h2>
+  <div id="setBody" aria-live="polite"></div>
+  <div class="row">
+    <button id="setNo"></button>
+    <button id="setYes" class="main"></button>
+  </div>
+</dialog>
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+  <h2 id="settingsTitle">Settings</h2>
+  <h3>Control Raid on the PC</h3>
+  <p id="pcOnly" class="tip" hidden>Previewing gear and setting teams in Raid needs your PC. Use the app from your PC on home Wi-Fi for that.</p>
+  <p class="risk">All off unless you turn them on. None of them saves, equips, sells or starts a battle.</p>
+  <label class="switch"><input id="optSend" type="checkbox"> <span><b>Send to Raid</b><br>Previews suggested gear in the Fitting Room</span></label>
+  <label class="switch"><input id="optInstant" type="checkbox"> <span><b>Instant gear</b><br>Shows all the gear at once. Needs Send to Raid</span></label>
+  <label class="switch"><input id="optTeam" type="checkbox"> <span><b>Instant team</b><br>Puts a whole team on Raid's team screen in one tap</span></label>
+  <p class="flag risk">These can get your account banned: Plarium's rules don't allow using the game by other means than normal play. The two Instant ones are the riskiest, because they run our own code inside the game, and a game update can make them fail or crash Raid.</p>
+  <div id="takeAlong" hidden>
+    <h3>Use it without the PC</h3>
+    <p>A second app that finds builds anywhere, on a copy of your scanned account. The copy stays on your phone.</p>
+    <button id="takeOpen" class="wide">Open the app without the PC</button>
+    <a id="takeFile" class="button wide" href="handover" download="raid-remote-data.gz">Save as a file</a>
+  </div>
+  <div id="onPhone" hidden>
+    <h3>Data on this phone</h3>
+    <p id="onPhoneText"></p>
+    <button id="bringAgain" class="wide">Bring over a newer scan</button>
+    <button id="forget" class="wide">Delete it from this phone</button>
+  </div>
+  <p id="settingsError" class="error" role="alert"></p>
+  <button id="settingsClose" class="main wide">Done</button>
+</dialog>
+<dialog id="pieceDialog" aria-label="Gear details">
+  <div id="piece"></div>
+  <button id="pieceClose">Close</button>
+</dialog>
+<dialog id="syncDialog" aria-labelledby="syncTitle">
+  <h2 id="syncTitle">Sync now?</h2>
+  <p id="syncText"></p>
+  <div class="row">
+    <button id="syncNo">Cancel</button>
+    <button id="syncYes" class="main">Sync</button>
+  </div>
+</dialog>
+
+<script src="app.js"></script>
+<script type="module" src="phone.js"></script>
+</body>
+</html>
