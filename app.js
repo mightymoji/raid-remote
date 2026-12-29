@@ -422,6 +422,16 @@ async function teamAction(work) {
   try { await work(); } catch (e) { $('stageError').textContent = e.message; $('stageError').scrollIntoView({ block: 'center' }); }
   if (stageView) drawBest();
 }
+/** What this stage asks of each champion, next to what they have. */
+function targetBox(t) {
+  const rows = t.members.map(m => [byId(m.championId), Object.entries(m.build.wanted ?? {}).filter(([, v]) => v > 0), m.build.stats]).filter(([c, wanted]) => c && wanted.length);
+  if (!rows.length) return null;
+  return el('div', { className: 'info targets' }, el('b', { textContent: 'Stats to aim for in this stage' }),
+    el('ul', {}, ...rows.map(([c, wanted, stats]) => el('li', {}, el('span', { textContent: c.name }), ...wanted.map(([k, v]) => {
+      const ok = Math.round(stats[k]) >= v;
+      return el('span', { className: ok ? 'ok' : 'low', textContent: `${statNames[k]} ${Math.round(stats[k])} / ${Math.round(v)}${ok ? '' : ' (low)'}` });
+    })))));
+}
 let equippedAt = 0; // the stage whose favorite was just made from equipped gear
 let keptFavorite = 0; // the stage where the last search found nothing stronger than the favorite
 /** How the team shown compares to the favorite, and the way back to it. */
@@ -449,9 +459,11 @@ function drawBest() {
   $('bestTeam').replaceChildren(...[
     ...!t ? [el('p', { className: 'soft', textContent: "Picks from every champion you own by what this boss needs, then finds their gear. It keeps gear that's already good enough." })] : [
       status.syncedAt && new Date(t.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
-      el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, starred ? 'Favorite' : 'Make favorite'), equippedButton(t), deleteButton(id, t.name)),
+      el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, 'Favorite'), equippedButton(t), deleteButton(id, t.name)),
       favoriteNote(t),
       el('div', { className: 'members' }, ...t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('div', { className: 'member' }, crown(c, t.leaders?.[0]), card(c, () => openBuild(t.members.map(x => x.build), m.championId, t.name, { dungeon: id }, t.leaders?.[0])), sourceTag(m)))),
+      el('p', { className: 'soft', textContent: t.overWorn ? `Looks about ${Math.round(t.overWorn * 100)}% stronger here than your best team in the gear you have on.` : t.members.every(m => m.source === 'Worn') ? 'The strongest team it found, in the gear you have on now. No change looks clearly better.' : '' }),
+      targetBox(t),
       el('p', { className: 'soft', textContent: 'Tap a champion to see their gear, or to choose the stats you want for them.' }),
       readyBox(t),
       setButton(t.members.map(m => m.championId), t.members.filter(m => m.source !== 'Worn').map(m => m.championId)),
@@ -486,6 +498,7 @@ function readyBox(t) {
   const advice = r.now === 'Likely' ? '' : r.outOfReach ? `Even with all of this gear at +16${small.length ? ' and everyone at 6 stars, level 60' : ''}, it probably isn't enough.`
     : names.length ? `Gear alone won't be enough. Raise ${names.join(', ')} to 6 stars, level 60, and upgrade the gear to +${r.gearLevel}.` : `Upgrade all of this gear to +${r.gearLevel}, and it should be enough.`;
   return el('div', { className: 'info ready' },
+    r.beaten && el('p', { textContent: 'You have beaten this stage before.' }),
     el('b', { className: `verdict ${r.now}`, textContent: { Likely: 'Looks strong enough', Maybe: 'Could go either way', NotYet: 'Not strong enough yet' }[r.now] ?? '' }),
     advice && el('p', { textContent: advice }),
     r.tryStage && el('button', { type: 'button', textContent: `Try ${r.tryName} first`, onclick: () => { stageAt = r.tryStage; save('stage', stageAt); drawStages(); scrollTo(0, 0); } }),

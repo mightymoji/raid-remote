@@ -299,3 +299,8 @@ body::before { content: ""; position: fixed; z-index: 2; inset: 0 0 auto; height
 .savedTools button { min-width: 84px; }
 .savedTools .star { font-size: 20px; line-height: 1; }
 .info > button { margin-top: 6px; }
+.targets ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.targets li { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
+.targets li > :first-child { flex: 1 1 130px; }
+.targets .ok { color: #7fd89a; }
+.targets .low { color: #f0a35c; }
