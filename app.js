@@ -263,8 +263,8 @@ $('filterDialog').addEventListener('close', drawList);
 
 const slots = ['Weapon', 'Helmet', 'Shield', 'Gloves', 'Chest', 'Boots', 'Ring', 'Amulet', 'Banner'];
 const starsOf = n => el('span', { className: 'stars', textContent: '\u2605'.repeat(n), ariaLabel: `${n} stars` });
-/** A game picture. Leaves nothing behind when the PC doesn't have it. */
-const picture = name => name && el('img', { src: `picture/${encodeURIComponent(name)}`, alt: '', loading: 'lazy', onerror: e => e.target.remove() });
+/** A game picture. Leaves nothing behind when the PC doesn't have it. Raise the number when a picture was wrong: browsers keep them for a week. */
+const picture = name => name && el('img', { src: `picture/${encodeURIComponent(name)}?2`, alt: '', loading: 'lazy', onerror: e => e.target.remove() });
 /** Colors the frame by rarity and affinity. */
 function tint(e, x) {
   if (/^\w+$/.test(x.rarity ?? '')) e.style.setProperty('--rarity', `var(--${x.rarity})`);
@@ -282,7 +282,7 @@ function tile(g, { fresh = false, open = null } = {}) {
   return t;
 }
 /** The complete sets, and what their effects add that the stats don't show. */
-const setsText = b => (b.sets.length ? `Sets: ${b.sets.join(', ')}.` : 'No complete sets') + (b.setDamage >= 0.01 ? ` They add about ${Math.round(b.setDamage * 100)}% damage on top of the stats: ${b.setWords.join(', ')}.` : '') + (b.setHelp >= 0.01 ? ` With them its heals, buffs or debuffs come about ${Math.round(b.setHelp * 100)}% more often.` : '') + (b.setNote ? ` ${b.setNote}` : '');
+const setsText = b => (b.sets.length ? `Sets: ${b.sets.join(', ')}.` : 'No complete sets') + (b.setDamage >= 0.01 ? ` They add about ${Math.round(b.setDamage * 100)}% damage on top of the stats: ${b.setWords.join(', ')}.` : '') + (b.setHelp >= 0.01 ? ` With them its heals, buffs or debuffs come about ${Math.round(b.setHelp * 100)}% more often.` : '') + (b.forDebuffs ? ` Aims for ${count(b.forDebuffs)} accuracy, so its debuffs land in the hardest main dungeon stage you've beaten.` : '') + (b.setNote ? ` ${b.setNote}` : '');
 const setName = g => g.set === 'None' ? 'No set' : g.set;
 
 function item(g) {
