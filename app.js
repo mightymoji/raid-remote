@@ -394,7 +394,7 @@ function drawBest() {
       setButton(t.members.map(m => m.championId), t.members.filter(m => m.source !== 'Worn').map(m => m.championId)),
       gaugeBox(t.members.map(m => m.championId), t.members.map(m => m.build), t.place),
       t.leaders && el('p', { className: 'leadText' }, ...t.leaders.length ? [el('b', { textContent: `Leader: ${byId(t.leaders[0].championId)?.name ?? '?'}` }), el('br'), `Aura: ${t.leaders[0].aura}`] : ['Nobody on this team has an aura that works here, so anyone can lead.']),
-      t.members.some(m => m.source !== 'Worn') && el('p', { className: 'soft', textContent: 'Gold and blue mean different gear than they wear now. Save it as a preset in Raid, so you can switch back later. Blue presets work for both dungeons.' }),
+      t.members.some(m => m.source !== 'Worn') && el('p', { className: 'soft', textContent: 'Gold and blue mean different gear than they wear now. Save it as a preset in Raid, so you can switch back later: tap a champion for a name to use. Blue presets work for both dungeons.' }),
       el('h2', { textContent: 'What this team brings' }),
       el('ul', { className: 'covers' }, ...t.covers.map(c => el('li', {}, el('b', { textContent: c.effect }), ` ${names(c.champions)}`))),
       t.missing.length > 0 && el('p', { className: 'flag', textContent: `Nobody brings ${t.missing.join(', ')}. Champions with that would help here.` }),
@@ -523,7 +523,7 @@ function drawChampion() {
   const stats = build ? statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)) : worn && !tab ? statsTable(worn.stats) : null;
   $('statsTitle').hidden = $('stats').hidden = !stats;
   if (stats) { $('stats').className = stats.className; $('stats').replaceChildren(...stats.childNodes); }
-  $('swaps').replaceChildren(...build ? [raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), ...swapList(build), sendNeedsPc(build)].filter(Boolean) : []);
+  $('swaps').replaceChildren(...build ? [raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), presetBox(c, build), ...swapList(build), sendNeedsPc(build)].filter(Boolean) : []);
   $('sendSpot').replaceChildren(...[build && sendButton(c, build)].filter(Boolean));
   $('skills').replaceChildren(...tab ? [] : [el('h2', { textContent: 'Skills' }), el('div', { className: 'info' }, ...current.skills.map(k => el('div', { className: 'skill' },
     el('b', { textContent: k.cooldown ? `${k.name} (${k.cooldown}-turn cooldown)` : k.name }), k.text)),
@@ -582,12 +582,12 @@ async function drawBuild() {
     } catch { /* the next load has it */ }
   };
   $('buildSheet').replaceChildren(
-    el('div', { className: 'buildHead' }, ...[el('h2', { id: 'buildName', textContent: c.name }), sendButton(c, build)].filter(Boolean)),
+    el('div', { className: 'buildHead' }, ...[el('h2', { id: 'buildName', textContent: c.name }), sendButton(c, build, place)].filter(Boolean)),
     el('p', { className: 'soft', textContent: `${title}${leader?.championId === c.id ? ', Leader' : ''}. ${swaps ? `Swap ${swaps} of ${build.gear.length} pieces.` : 'Already wearing this gear.'}` }),
     ...flagsOf(build),
     el('div', { className: 'board' }, ...boardOf(c, build.gear, true, () => wearing)),
     el('p', { className: 'sets', textContent: build.sets.length ? `Sets: ${build.sets.join(', ')}` : 'No complete sets' }),
-    ...[statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), ...swapList(build), sendNeedsPc(build)].filter(Boolean),
+    ...[statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), presetBox(c, build, place), ...swapList(build), sendNeedsPc(build)].filter(Boolean),
     el('button', { type: 'button', className: 'wide', textContent: `Open ${c.name}'s page`, onclick: () => { $('buildDialog').close(); openPage(`#/champion/${c.id}`); } }));
   $('buildDialog').scrollTop = 0;
   $('buildPrev').disabled = at === 0;
@@ -598,6 +598,55 @@ $('buildPrev').onclick = () => { sheet.at--; drawBuild(); };
 $('buildNext').onclick = () => { sheet.at++; drawBuild(); };
 $('buildClose').onclick = () => $('buildDialog').close();
 
+// A name for a preset in Raid, so a build doesn't have to be permanent. Raid takes 1 to 15 characters.
+const presetMax = 15;
+/** Keeps the end (a stage number) and as many whole words before it as fit. */
+function shortName(text, end = '') {
+  const room = presetMax - (end && end.length + 1), words = text.trim().replace(/^the\s+(?=\S)/i, '').split(/\s+/);
+  while (words.length > 1 && (words.join(' ').length > room || /^(of|the|and)$/i.test(words.at(-1)))) words.pop();
+  return [words.join(' ').slice(0, room), end].filter(Boolean).join(' ');
+}
+/** "Dragon's Lair", Hard 10 is "Dragon 10H". */
+function stagePreset(id, solo) {
+  const s = stagesOf().find(x => x.id === id);
+  if (!s) return '';
+  // "Iron Twins Fortress (Void)" 15 is "Iron Twins 15V": each kind needs its own gear.
+  const [, full, version = ''] = s.place.place.match(/^(.*?)\s*(?:\((.*)\))?$/), hard = s.level.difficulty;
+  const letters = (version[0] ?? '') + (hard && hard !== 'Normal' ? hard[0] : '');
+  return shortName((solo ? 'Solo ' : '') + full.replace(/['\u2019]s\b.*$/, '').replace(/ rotation (\d+)$/, ' R$1'), s.name + (letters && !/\d$/.test(s.name) ? ' ' : '') + letters);
+}
+/** The name for a build, and the other dungeons that need exactly the same gear. */
+function presetFor(build, place) {
+  if (!place?.dungeon) return { name: place?.team ? shortName(teams.find(t => t.id === place.team)?.name || 'Team') : build.stage != null ? stagePreset(build.stage, build.goal.startsWith('Solo ')) || 'Dungeon' : shortName(build.goal), same: [] };
+  const gear = b => b.gear.map(g => g.gearId).sort((a, b) => a - b).join();
+  const ids = [place.dungeon, ...dungeonTeams.filter(t => t.members.some(m => m.championId === build.championId && gear(m.build) === gear(build))).map(t => t.stage)];
+  const names = [...new Set(ids.sort((a, b) => a - b).map(id => stagePreset(id)).filter(Boolean))];
+  return { name: names[0] ?? 'Dungeon', same: names.slice(1) };
+}
+async function copyText(button, text) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch { /* only allowed on https */
+    const box = el('textarea', { value: text, readOnly: true, className: 'copyBox' });
+    button.after(box);
+    box.select();
+    try { ok = document.execCommand('copy'); } catch { /* the name is still there to read */ }
+    box.remove();
+    button.focus();
+  }
+  button.textContent = ok ? 'Copied' : "Can't copy here";
+  setTimeout(() => { button.textContent = 'Copy name'; }, 2000);
+}
+function presetBox(c, build, place) {
+  if (!swapsAny(build)) return null;
+  const { name, same } = presetFor(build, place), accessories = build.gear.some(g => !g.alreadyOn && ['Ring', 'Amulet', 'Banner'].includes(g.slot));
+  return el('div', { className: 'info preset' }, ...[
+    el('b', { textContent: "Don't want it to be permanent?" }),
+    el('p', { textContent: 'Save it in Raid as a preset with this name, then switch whenever you like.' }),
+    el('div', { className: 'presetName' }, el('strong', { textContent: name }), el('button', { type: 'button', textContent: 'Copy name', onclick: e => copyText(e.currentTarget, name) })),
+    same.length > 0 && el('p', { textContent: `It's the same gear as for ${same.join(', ')}, so one preset is enough.` }),
+    el('p', { className: 'fine', textContent: `To switch back later, also save what ${c.name} wears now, for example as "Everyday".${accessories ? ' Raid saves accessories as a preset of their own. You can use the same name.' : ''}` })].filter(Boolean));
+}
+
 // Send to Raid: the PC puts a build in Raid's Fitting Room, as a preview only. Off until you turn it on.
 let sending = null;
 /** A button only the PC can answer, greyed out in the app without it. */
@@ -605,10 +654,10 @@ const pcButton = text => el('div', { className: 'needsPc' }, el('button', { type
   el('p', { className: 'soft', textContent: 'Needs your PC. Use the app from your PC on home Wi-Fi for this.' }));
 const swapsAny = build => build.gear.some(g => !g.alreadyOn);
 /** Top right, so there's no need to scroll for it. */
-const sendButton = (c, build) => !noPc && swapsAny(build) && el('button', { type: 'button', className: 'main', textContent: 'Send to Raid', onclick: () => openSend(c, build) });
+const sendButton = (c, build, place) => !noPc && swapsAny(build) && el('button', { type: 'button', className: 'main', textContent: 'Send to Raid', onclick: () => openSend(c, build, presetFor(build, place).name) });
 const sendNeedsPc = build => noPc && swapsAny(build) && pcButton('Send to Raid');
-function openSend(c, build) {
-  sending = { c, build, state: 'ask' };
+function openSend(c, build, preset) {
+  sending = { c, build, preset, state: 'ask' };
   $('instant').checked = choices.instant;
   drawSend();
   $('sendDialog').showModal();
@@ -618,7 +667,7 @@ function drawSend(status) {
   if (state === 'ask') say(`Your PC taps through Raid and puts this gear on ${c.name} in the Fitting Room, as a preview. It never saves, equips or sells. You decide that in Raid.`,
     ...off ? ["Plarium's rules don't allow using the game by other means than normal play, and Plarium decides what counts. This could get your account banned, so only turn it on if you accept that."] : [],
     'Open the Champions screen in Raid on the PC first, and leave the mouse alone while it works. Moving the mouse stops it.');
-  else say(status?.text ?? 'Starting', ...status?.skipped ?? []);
+  else say(status?.text ?? 'Starting', ...status?.skipped ?? [], ...state === 'done' ? [`Don't want it to be permanent? Save it there as a preset, for example "${sending.preset}". To switch back later, save what ${c.name} wears now too.`] : []);
   $('instantRow').hidden = state !== 'ask';
   $('instantNote').hidden = state !== 'ask' || !$('instant').checked;
   $('sendBar').hidden = state !== 'busy';
