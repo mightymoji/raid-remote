@@ -532,7 +532,7 @@ function favoriteNote(t) {
   const favorite = favoriteOf(t.stage);
   if (!favorite) return null;
   if (gearKey(favorite) === gearKey(t)) return el('p', { className: 'soft', textContent: equippedAt === t.stage ? 'Your favorite is now the team and gear you had in Raid at your last sync. Changed something since then? Sync, then tap Favorite equipped again.' : keptFavorite === t.stage ? 'Nothing clearly stronger found, so your favorite stays.' : 'Your favorite. It stays, unless a search finds a team that looks clearly stronger.' });
-  if (t.favoriteGone) return el('p', { className: 'flag', textContent: "Your favorite can't be used any more, because a champion or some of its gear is gone. This is a new suggestion." });
+  if (t.favoriteGone) return el('p', { className: 'flag', textContent: "Your favorite can't be used any more, because a champion or some of its gear is gone, or somebody keeps that gear now. This is a new suggestion." });
   const much = t.overFavorite >= 1 ? 'more than twice as strong as' : `about ${Math.round(t.overFavorite * 100)}% stronger than`;
   return el('div', { className: 'info' }, el('b', { textContent: t.overFavorite ? `Looks ${much} your favorite` : 'Not your favorite team' }),
     el('p', { textContent: t.overFavorite ? "By this app's estimate. Star it to make it your new favorite, or go back." : 'Star it to make it your new favorite, or go back.' }),
@@ -899,7 +899,7 @@ async function send() {
   let status;
   try {
     const instant = job.piece ? choices.instant : $('instant').checked;
-    if (!choices.sendToRaid || choices.instant !== instant) choices = await ask('saveChoices', { choices: { ...choices, sendToRaid: true, instant } });
+    if (!choices.sendToRaid || choices.instant !== instant) choices = await ask('saveChoices', { choices: { sendToRaid: true, instant } });
     status = job.piece ? await ask('showPiece', { gear: job.piece.gear.gearId }) : await ask('sendGear', { champion: job.c.id, gear: job.build.gear.map(g => g.gearId) });
     while (status.running) {
       if (sending === job) drawSend(status);
@@ -915,7 +915,7 @@ $('sendYes').onclick = () => { if (sending.state === 'busy') ask('stopSend').cat
 $('instant').onchange = () => drawSend();
 $('sendNo').onclick = () => $('sendDialog').close();
 $('sendOff').onclick = async () => {
-  try { choices = await ask('saveChoices', { choices: { ...choices, sendToRaid: false, instant: false } }); $('sendDialog').close(); } catch (e) { $('sendBody').replaceChildren(el('p', { className: 'error', textContent: e.message })); }
+  try { choices = await ask('saveChoices', { choices: { sendToRaid: false, instant: false } }); $('sendDialog').close(); } catch (e) { $('sendBody').replaceChildren(el('p', { className: 'error', textContent: e.message })); }
 };
 
 // ---- Settings, and setting a team in Raid
@@ -961,7 +961,7 @@ $('forget').onclick = () => {
 };
 async function setOption(change) {
   $('settingsError').textContent = '';
-  try { choices = await ask('saveChoices', { choices: { ...choices, ...change } }); } catch (e) { $('settingsError').textContent = e.message; }
+  try { choices = await ask('saveChoices', { choices: change }); } catch (e) { $('settingsError').textContent = e.message; }
   drawSettings();
 }
 // A background for the search bar once it's stuck to the top.
@@ -994,7 +994,7 @@ async function setTeam() {
   drawSet();
   let text;
   try {
-    if (!choices.setTeam) choices = await ask('saveChoices', { choices: { ...choices, setTeam: true } });
+    if (!choices.setTeam) choices = await ask('saveChoices', { choices: { setTeam: true } });
     text = await ask('setTeam', { champions: job.ids });
     job.state = 'done';
   } catch (e) { text = e.message; job.state = 'failed'; }
@@ -1202,15 +1202,27 @@ function drawSetup() {
   } else $('setup').replaceChildren();
 }
 
-async function saveChoices(change) {
-  const before = choices;
-  choices = { ...choices, ...change };
+/** Shows a choice about gear at once and saves it. What was suggested before may not be allowed any more, so that's read again too. */
+async function saveChoice(guess, type, data) {
+  const [before, c] = [choices, current];
+  choices = { ...choices, ...guess };
   drawChampion();
-  try { choices = await ask('saveChoices', { choices }); } catch (e) { choices = before; $('findError').textContent = e.message; }
+  try {
+    choices = await ask(type, data);
+    const found = await ask('builds', { champion: c.id });
+    if (current === c) [builds, solo] = [found, null];
+    ({ teams, builds: teamBuilds } = await ask('teams'));
+    dungeonTeams = await ask('dungeonTeams');
+  } catch (e) { choices = before; $('findError').textContent = e.message; }
+  if (current !== c) return;
   drawChampion();
+  suggestBuild();
 }
-$('keep').onclick = () => saveChoices({ keepGear: choices.keepGear.includes(current.id) ? choices.keepGear.filter(id => id !== current.id) : [...choices.keepGear, current.id] });
-$('borrow').onchange = () => saveChoices({ borrow: $('borrow').checked });
+$('keep').onclick = () => {
+  const [{ id }, others] = [current, choices.keepGear.filter(id => id !== current.id)], keep = others.length === choices.keepGear.length;
+  saveChoice({ keepGear: keep ? [...others, id] : others }, 'keepChampion', { champion: id, keep });
+};
+$('borrow').onchange = () => saveChoice({ borrow: $('borrow').checked }, 'saveChoices', { choices: { borrow: $('borrow').checked } });
 
 /** Goals and dungeon builds are found on their own when you open their tab. Custom waits until you're done choosing. */
 let buildAt = 0;
