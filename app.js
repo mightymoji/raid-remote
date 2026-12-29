@@ -282,7 +282,7 @@ function tile(g, { fresh = false, open = null } = {}) {
   return t;
 }
 /** The complete sets, and what their effects add that the stats don't show. */
-const setsText = b => (b.sets.length ? `Sets: ${b.sets.join(', ')}.` : 'No complete sets') + (b.setDamage >= 0.01 ? ` They add about ${Math.round(b.setDamage * 100)}% damage on top of the stats: ${b.setWords.join(', ')}.` : '') + (b.setNote ? ` ${b.setNote}` : '');
+const setsText = b => (b.sets.length ? `Sets: ${b.sets.join(', ')}.` : 'No complete sets') + (b.setDamage >= 0.01 ? ` They add about ${Math.round(b.setDamage * 100)}% damage on top of the stats: ${b.setWords.join(', ')}.` : '') + (b.setHelp >= 0.01 ? ` With them its heals, buffs or debuffs come about ${Math.round(b.setHelp * 100)}% more often.` : '') + (b.setNote ? ` ${b.setNote}` : '');
 const setName = g => g.set === 'None' ? 'No set' : g.set;
 
 function item(g) {
