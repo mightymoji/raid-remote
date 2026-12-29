@@ -439,7 +439,7 @@ function showStage() {
   $('stageInfo').replaceChildren(el('div', { className: 'info' },
     el('b', { textContent: `${info.enemy}, ${info.affinity}` }),
     el('div', { className: 'facts' }, ...['Health', 'Attack', 'Defense', 'Speed', 'Resistance'].map(s => el('span', {}, el('small', { textContent: `${statNames[s]} ` }), count(info.stats[s])))),
-    el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.${alone ? " These are estimates: most passives aren't counted." : ''}${farm ? ' Fewest turns first. The champions you take along to level up are not counted.' : ''}` })));
+    el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.${alone ? " These are estimates: a few passives, masteries and boss rules aren't counted." : ''}${farm ? ' Fewest turns first. The champions you take along to level up are not counted.' : ''}` })));
   const rows = (list ?? []).map(x => ({ c: champions.find(c => c.id === x.champion), now: x.now, best: best.get(x.champion) })).filter(x => x.c)
     .sort((a, b) => better(a.best ?? a.now, b.best ?? b.now) || b.c.damage - a.c.damage).slice(0, 40);
   $('farmers').replaceChildren(...rows.map(x => el('li', {}, tint(el('button', { type: 'button', className: 'person', onclick: () => { tab = farm ? '#farm' : '#stage'; if (!farm) stageKind = 'solo'; keepTab = true; openPage(`#/champion/${x.c.id}`); } },
@@ -528,7 +528,7 @@ function drawProven() {
         el('div', { className: 'farmFoot' }, el('a', { href: f.link, target: '_blank', rel: 'noopener noreferrer', textContent: `Guide: ${f.source}` }), p && el('button', { type: 'button', textContent: 'Show the build', onclick: () => openBuild([p.build], c.id, `Alone in ${f.name}`, {}) })),
       ].filter(Boolean)), c));
     })),
-    list?.length > 0 && el('p', { className: 'fine', textContent: "Stat targets are the guides' own minimums. Whether it's strong enough is this app's estimate, and most passives aren't counted. Try it once before you rely on it." }),
+    list?.length > 0 && el('p', { className: 'fine', textContent: "Stat targets are the guides' own minimums. Whether it's strong enough is this app's estimate: a few passives, masteries and boss rules aren't counted. Try it once before you rely on it." }),
   ].filter(Boolean));
 }
 
@@ -677,7 +677,7 @@ function drawBest() {
 const reasons = new Map();
 function whyBox(t, ask_) {
   const box = el('div', { className: 'info whyThem' }), key = JSON.stringify([ask_, t.gearFrom, gearKey(t)]);
-  const fill = r => box.replaceChildren(...[el('b', { textContent: 'Why these champions' }), r.oldSync && el('p', { className: 'soft', textContent: 'Sync once, and teams also count champions that do something when they\'re killed or revived.' }), r.oldSync && syncButton(), r.place && el('p', { className: 'soft', textContent: r.place }),
+  const fill = r => box.replaceChildren(...[el('b', { textContent: 'Why these champions' }), r.oldSync && el('p', { className: 'soft', textContent: 'Sync once, and fights count your champions\' passives and everything their skills do. Until then some teams look weaker or stronger than they are.' }), r.oldSync && syncButton(), r.place && el('p', { className: 'soft', textContent: r.place }),
     el('ul', {}, ...r.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('li', {}, tint(face(c), c), el('div', {}, ...[el('b', { textContent: c.name }), el('p', { textContent: m.why.join(' ') }),
       m.nextText && el('p', { className: 'next' }, el('span', { textContent: 'Why not someone else? ' }), m.nextText)].filter(Boolean)))))].filter(Boolean));
   if (reasons.has(key)) fill(reasons.get(key));
@@ -792,7 +792,7 @@ function readyBox(t) {
     r.now !== 'Likely' && !paper && r.first.length > 0 && el('h3', { textContent: 'Upgrade these first' }),
     r.now !== 'Likely' && !paper && r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`, x.to.silver != null && el('small', { textContent: `About ${silver(x.to.silver)} silver` })))),
     r.now !== 'Likely' && !paper && silverNote(r.first.map(x => x.to)),
-    el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count most passives." }));
+    el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count a few passives, masteries and boss rules." }));
 }
 
 /** Old, or from before leaders were read. */
@@ -878,8 +878,8 @@ function drawChampion() {
     result.best && (result.best.verdict === 'NotYet' && build?.gear.length && build.gear.every(g => g.alreadyOn) ? el('p', { textContent: "None of your gear gets closer without giving something up, so this is what's on now." })
       : el('p', {}, el('b', { textContent: 'With this gear: ' }), verdict(result.best), `. ${soloText(result.best)}`)),
     result.now.bossRules?.length > 0 && el('p', { className: 'fine', textContent: `The boss has rules this can't count (${result.now.bossRules.join(', ')}), so it never says Likely here.` }),
-    el('p', { className: 'fine', textContent: "An estimate with average luck. Most passives aren't counted." }),
-    result.oldSync && el('p', { className: 'fine', textContent: 'Some hits only land under conditions, such as an enemy with two debuffs. Sync once to count those right: until then this can show too few turns.' }), result.oldSync && syncButton())]);
+    el('p', { className: 'fine', textContent: "An estimate with average luck. A few passives, masteries and boss rules aren't counted." }),
+    result.oldSync && el('p', { className: 'fine', textContent: 'Sync once to count this champion\'s passives and the conditions in its skills. Until then this can be off.' }), result.oldSync && syncButton())]);
 
   const place = build && { goal: build.goal }, c = current, done = b => { builds = builds.map(x => x.goal === b.goal ? b : x); if (current === c) drawChampion(); };
   const stats = build ? statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)) : worn && !tab ? statsTable(worn.stats) : null;
@@ -1236,7 +1236,7 @@ function gaugeBox(ids, builds, first = '') {
       el('ul', {}, ...can.map(x => el('li', {}, el('span', { textContent: name(x) }),
         el('span', {}, el('b', { textContent: far(x.now) }), x.now.maybe > (x.now.likely ?? 0) && el('small', { textContent: `, maybe ${x.now.maybe}` }), x.geared && x.geared.likely !== x.now.likely && el('span', { className: 'gain', textContent: ` \u2192 ${far(x.geared)}` }))))),
       none.length > 0 && el('p', { className: 'soft', textContent: `Not yet: ${none.map(name).join('; ')}.` }),
-      el('p', { className: 'fine', textContent: "An estimate. It can't count most passives or some boss rules, so go up one stage at a time." }));
+      el('p', { className: 'fine', textContent: "An estimate. It can't count a few passives, masteries and boss rules, so go up one stage at a time." }));
   }).catch(e => { gauges.delete(key); box.replaceChildren(el('p', { className: 'error', textContent: e.message })); });
   return box;
 }
