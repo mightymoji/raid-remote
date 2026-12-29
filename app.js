@@ -796,7 +796,7 @@ async function drawBuild() {
     ...flagsOf(build),
     el('div', { className: 'board' }, ...boardOf(c, build.gear, true, () => wearing)),
     el('p', { className: 'sets', textContent: setsText(build) }),
-    ...[statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), damageBox(c, build), presetBox(c, build, place), ...swapList(build), sendNeedsPc(build)].filter(Boolean),
+    ...[raisable(build) && mustBox(c, place, done), statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), damageBox(c, build), presetBox(c, build, place), ...swapList(build), sendNeedsPc(build)].filter(Boolean),
     el('button', { type: 'button', className: 'wide', textContent: `Open ${c.name}'s page`, onclick: () => { $('buildDialog').close(); openPage(`#/champion/${c.id}`); } }));
   $('buildDialog').scrollTop = 0;
   $('buildPrev').disabled = at === 0;
@@ -1111,6 +1111,15 @@ let trial = null;
 /** place: where the build is shown. done: called with the build after keeping one or going back. */
 function openTrial(c, place, build, stat, done) {
   trial = { c, place, done, saved: build, base: build.suggested ?? build, shown: build, raised: { ...build.raised }, wanted: { ...build.raised }, anyone: false, choosing: !stat, busy: false, note: '', error: '', locked: locksOf(c, build) };
+  const job = trial;
+  job.must = mustBox(c, place, build => {
+    // The suggestion itself has the set from now on, and what was asked for is looked for again from there.
+    const targets = job.choosing ? null : job.met === undefined ? job.raised : job.wanted;
+    Object.assign(job, { saved: build, base: build, shown: build, raised: {}, met: undefined, stat: null, error: '', note: build.setNote ?? '' });
+    done(build);
+    if (trial !== job) return;
+    if (targets && Object.keys(targets).length) { job.wanted = targets; findWanted(); } else drawTrial();
+  }, on => { job.busy = job.fitting = on; if (trial === job) drawTrial(); });
   $('tryDialog').showModal();
   if (stat) raise(stat); else drawTrial();
 }
@@ -1159,7 +1168,7 @@ function drawTrial() {
   $('tryYes').textContent = trial.choosing ? (busy ? 'Searching...' : 'Find gear') : 'Keep this version';
   if (trial.choosing) {
     const anyone = el('input', { type: 'checkbox', checked: trial.anyone, onchange: () => { trial.anyone = anyone.checked; } });
-    $('tryBody').replaceChildren(...[el('p', { className: 'soft', textContent: `The least ${c.name} should have. Leave the rest on Any. The small numbers are what this build gives.` }), ...statSliders(trial.wanted, saved.stats),
+    $('tryBody').replaceChildren(...[el('p', { className: 'soft', textContent: `The least ${c.name} should have. Leave the rest on Any. The small numbers are what this build gives.` }), trial.must, ...statSliders(trial.wanted, saved.stats), note && el('p', { className: 'flag', textContent: note }),
       Object.keys(trial.locked).length > 0 && el('p', { className: 'flag', textContent: `Locked: ${lockedText(trial.locked)}. These stay the same, or within 5% if there's no other way.` }),
       el('label', { className: 'switch' }, anyone, el('span', { textContent: 'Also use gear other champions are wearing' })), el('p', { className: 'fine', textContent: 'Champions set to Keep gear always keep theirs.' }), el('p', { className: 'error', textContent: error })].filter(Boolean));
     $('tryNo').textContent = 'Close';
@@ -1170,7 +1179,8 @@ function drawTrial() {
     el('p', { className: 'soft', textContent: `${c.name}, compared with the suggested build.` }),
     !busy && trial.met !== undefined && el('p', { className: `verdict ${trial.met ? 'Likely' : 'NotYet'}`, textContent: trial.met ? 'Possible! This gear reaches everything you asked for.' : trial.outlook.never ? 'Impossible combo.' : trial.certain ? 'Not possible with your gear yet.' : 'No combo found. I checked the most promising gear, not every mix.' }),
     !busy && trial.met === false && el('p', { className: 'info', textContent: trial.outlook.text }),
-    busy ? el('p', { textContent: `Looking for gear with more ${statNames[stat]}...` }) : changed && el('div', { className: 'info trade' },
+    trial.must,
+    busy ? el('p', { textContent: trial.fitting || !stat ? 'Looking for gear...' : `Looking for gear with more ${statNames[stat]}...` }) : changed && el('div', { className: 'info trade' },
       el('p', {}, el('b', { className: 'up', textContent: 'You gain: ' }), list(true) || 'nothing'), el('p', {}, el('b', { className: 'down', textContent: 'You give up: ' }), list(false) || 'nothing')),
     !busy && !noPc && changed && swapsAny(shown) && el('button', { type: 'button', className: 'wide', textContent: 'Keep and send to Raid', onclick: sendTrial }),
     !busy && note && el('p', { className: 'flag', textContent: note }), error && el('p', { className: 'error', textContent: error }),
@@ -1240,24 +1250,54 @@ async function loadSets(c) {
 }
 function drawMust() {
   $('must').hidden = !setOptions;
-  if (!setOptions) return;
-  const c = current, asked = setsAsked(c);
+  if (setOptions) $('must').replaceChildren(...mustPicks(current, setOptions.list, next => saveChoice({ mustHave: { ...choices.mustHave, [current.id]: next } }, 'chooseSets', { champion: current.id, sets: next })));
+}
+/** One or two boxes to choose the sets a champion must have. choose: called with the new list. */
+function mustPicks(c, list, choose, off = false) {
+  const asked = setsAsked(c);
   const pick = (at, none) => {
-    const now = asked[at], other = asked[1 - at], box = el('select', { onchange: e => {
+    const now = asked[at], other = asked[1 - at], box = el('select', { disabled: off, onchange: e => {
       const [set, n] = e.target.value.split('|'), next = [...asked];
       if (set) next[at] = { set, pieces: Number(n) }; else next.splice(at, 1);
-      saveChoice({ mustHave: { ...choices.mustHave, [c.id]: next } }, 'chooseSets', { champion: c.id, sets: next });
+      choose(next);
     } }, el('option', { value: '', textContent: none }));
-    for (const s of setOptions.list.filter(s => s.id !== other?.set)) for (const n of s.counts) {
+    for (const s of list.filter(s => s.id !== other?.set)) for (const n of s.counts) {
       const mine = now?.set === s.id && now.pieces === n, able = s.slots >= n && n + (other?.pieces ?? 0) <= 9;
       if (able || mine || n === s.counts[0]) box.append(el('option', { value: `${s.id}|${n}`, selected: mine, disabled: !able && !mine, textContent: able ? `${s.name}, ${pieces(n)}` : `${s.name}: you have ${Math.min(s.slots, n)} of ${n}` }));
     }
     if (now && !box.value) box.append(el('option', { value: `${now.set}|${now.pieces}`, selected: true, textContent: `${now.set}, ${pieces(now.pieces)}` }));
     return box;
   };
-  $('must').replaceChildren(el('label', {}, 'Must have set', pick(0, 'Whatever is best')), ...asked.length ? [el('label', {}, 'And also', pick(1, 'Nothing else'))] : []);
+  return [el('label', {}, 'Must have set', pick(0, 'Whatever is best')), ...asked.length ? [el('label', {}, 'And also', pick(1, 'Nothing else'))] : []];
 }
-
+/** The same boxes on a build in a team or while adjusting it. A change finds new gear for this champion only. found: called with that build. */
+function mustBox(c, place, found, busy = () => {}) {
+  const box = el('div', { className: 'must', hidden: true }), error = el('p', { className: 'error' });
+  let list = [];
+  const draw = off => { box.hidden = !list.length; box.replaceChildren(...mustPicks(c, list, choose, off), ...off ? [el('p', { className: 'soft', textContent: `Finding new gear for ${c.name}...` })] : [], error); };
+  const choose = async next => {
+    const before = setsAsked(c);
+    error.textContent = '';
+    choices = { ...choices, mustHave: { ...choices.mustHave, [c.id]: next } };
+    draw(true);
+    busy(true);
+    try {
+      choices = await ask('chooseSets', { champion: c.id, sets: next });
+      const build = await ask('newGear', { champion: c.id, place });
+      busy(false);
+      found(build);
+      if (current?.id === c.id) drawMust();
+    } catch (e) {
+      // Without new gear the choice doesn't count either, or the page would show something that isn't so.
+      try { choices = await ask('chooseSets', { champion: c.id, sets: before }); } catch { /* the message below says enough */ }
+      busy(false);
+      error.textContent = e.message;
+    }
+    draw(false);
+  };
+  ask('setOptions', { champion: c.id }).then(l => { list = l; draw(false); }, () => {}); // without the list there is nothing to choose
+  return box;
+}
 /** Send on the champion page. Stats chosen since the last search count: it looks for those first. */
 async function sendShown(c, build) {
   if (tab === '#custom' && customKey(custom) !== customKey(savedCustom()) || setsChanged(build)) {
