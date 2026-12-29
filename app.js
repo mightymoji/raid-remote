@@ -21,7 +21,7 @@ const statList = Object.keys(statNames);
 const showStat = (s, v) => count(v) + (s.startsWith('Crit') ? '%' : '');
 const toggle = (text, on, onclick) => { const b = el('button', { type: 'button', textContent: text, onclick }); b.setAttribute('aria-pressed', on); return b; };
 
-let choices = { keepGear: [], borrow: false, mustHave: {}, sendToRaid: false, instant: false, setTeam: false }, areas = [], teams = [], teamBuilds = [], dungeonTeams = [], favoriteTeams = [];
+let choices = { keepGear: [], borrow: false, mustHave: {}, sendToRaid: false, instant: false, setTeam: false }, areas = [], teams = [], teamBuilds = [], dungeonTeams = [], favoriteTeams = [], pvpTeams = [];
 let champions = [], goals = [], status = null, stars = saved('stars', 0), syncing = false;
 
 // ---- Connection
@@ -89,12 +89,14 @@ async function load() {
   ({ teams, builds: teamBuilds } = await ask('teams'));
   dungeonTeams = await ask('dungeonTeams');
   favoriteTeams = await ask('favoriteTeams');
+  pvpTeams = await ask('pvpTeams');
   areas = await ask('stages').catch(() => []); // none before the first sync
   route();
 }
 
 function fail(e) {
   if (!$('gear').hidden) { $('gearError').textContent = e.message; return; }
+  if (!$('pvp').hidden) { $('pvpError').textContent = e.message; return; }
   if (!$('stages').hidden) { $('stageError').textContent = e.message; return; }
   $('empty').textContent = e.message;
   $('empty').hidden = false;
@@ -104,9 +106,9 @@ function fail(e) {
 // ---- Pages
 
 const show = id => { 
-  for (const p of ['pair', 'bring', 'list', 'champion', 'stages', 'teams', 'team', 'gear']) $(p).hidden = p !== id;
+  for (const p of ['pair', 'bring', 'list', 'champion', 'stages', 'teams', 'team', 'gear', 'pvp']) $(p).hidden = p !== id;
   $('nav').hidden = id === 'pair' || id === 'bring';
-  const at = { list: 0, champion: 0, stages: 1, teams: 2, team: 2, gear: 3 }[id];
+  const at = { list: 0, champion: 0, stages: 1, pvp: 2, teams: 3, team: 3, gear: 4 }[id];
   [...$('nav').children].forEach((a, i) => { if (i === at) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 };
 
@@ -119,6 +121,7 @@ function route() {
   const team = teams.find(t => `#/team/${t.id}` === location.hash);
   if (c) { show('champion'); openChampion(c); scrollTo(0, 0); }
   else if (location.hash === '#/stages') { show('stages'); drawStages(); scrollTo(0, 0); }
+  else if (location.hash === '#/pvp') { show('pvp'); drawPvp(); scrollTo(0, 0); }
   else if (location.hash === '#/gear') { show('gear'); openCleanup(); scrollTo(0, 0); }
   else if (team) { show('team'); openTeam(team); scrollTo(0, 0); }
   else if (/^#\/teams?/.test(location.hash)) { show('teams'); drawTeams(); scrollTo(0, 0); }
@@ -298,6 +301,8 @@ function item(g) {
 // ---- Picking a stage
 
 let stageAt = saved('stage', 0);
+const select = (label, options, onchange) => el('label', {}, label, el('select', { onchange: e => onchange(e.target.value) }, ...options));
+const option = (value, text, selected) => el('option', { value, textContent: text, selected });
 const stagesOf = () => areas.flatMap(a => a.places.flatMap(p => p.levels.flatMap(l => l.stages.map(s => ({ ...s, area: a.area, place: p, level: l })))));
 
 /** Three lists: place, difficulty, stage. */
@@ -309,8 +314,6 @@ function stagePicker(onpick) {
   const pick = id => { stageAt = id; save('stage', id); onpick(); };
   // Keep the same stage number when the place or difficulty changes, where there is one.
   const near = list => (list.find(s => s.name === at.name) ?? list[0]).id;
-  const select = (label, options, onchange) => el('label', {}, label, el('select', { onchange: e => onchange(e.target.value) }, ...options));
-  const option = (value, text, selected) => el('option', { value, textContent: text, selected });
   return el('div', { className: 'picks' },
     select('Place', areas.map(a => { const g = el('optgroup', { label: a.area }, ...a.places.map(p => option(p.place, p.place, p === at.place))); return g; }), name => {
       const p = areas.flatMap(a => a.places).find(x => x.place === name);
@@ -582,6 +585,7 @@ function drawBest() {
           gaugeBox(t.members.map(m => m.championId), t.members.map(m => m.build), t.place),
           t.leaders && el('p', { className: 'leadText' }, ...t.leaders.length ? [el('b', { textContent: `Leader: ${byId(t.leaders[0].championId)?.name ?? '?'}` }), el('br'), `Aura: ${t.leaders[0].aura}`] : ['Nobody on this team has an aura that works here, so anyone can lead.'])].filter(Boolean))),
       t.members.some(m => m.source !== 'Worn') && el('p', { className: 'soft', textContent: 'Gold and blue mean different gear than they wear now. Save it as a preset in Raid, so you can switch back later: tap a champion for a name to use. Blue presets work for both dungeons.' }),
+      whyBox(t, { stage: id }),
       el('h2', { textContent: 'What this team brings' }),
       el('ul', { className: 'covers' }, ...t.covers.map(c => el('li', {}, el('b', { textContent: c.effect }), ` ${names(c.champions)}`))),
       t.missing.length > 0 && el('p', { className: 'flag', textContent: `Nobody brings ${t.missing.join(', ')}. Champions with that would help here.` }),
@@ -593,6 +597,87 @@ function drawBest() {
         el('div', { className: 'savedTools' }, starButton(x.stage, x.name, !!favoriteOf(x.stage)), deleteButton(x.stage, x.name)))))] : [],
   ].filter(Boolean));
 }
+
+/** Why these champions: works for teams found before too, so it's asked for when the team is shown. */
+const reasons = new Map();
+function whyBox(t, ask_) {
+  const box = el('div', { className: 'info whyThem' }), key = JSON.stringify([ask_, t.gearFrom, gearKey(t)]);
+  const fill = r => box.replaceChildren(...[el('b', { textContent: 'Why these champions' }), r.place && el('p', { className: 'soft', textContent: r.place }),
+    el('ul', {}, ...r.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('li', {}, tint(face(c), c), el('div', {}, ...[el('b', { textContent: c.name }), el('p', { textContent: m.why.join(' ') }),
+      m.nextText && el('p', { className: 'next' }, el('span', { textContent: 'Why not someone else? ' }), m.nextText)].filter(Boolean)))))].filter(Boolean));
+  if (reasons.has(key)) fill(reasons.get(key));
+  else {
+    box.hidden = true;
+    ask('whyTeam', ask_).then(r => { reasons.set(key, r); fill(r); box.hidden = false; }, () => {}); // the team works without it
+  }
+  return box;
+}
+
+// ---- PvP: a team for the classic Arena, one for attack and one for defense
+
+const pvpJobs = { Speed: ['Goes first', 'Speed above everything'], Support: ['Support', 'Speed, HP, defense and resistance'], Control: ['Debuffs', 'Accuracy, then speed'], Damage: ['Damage', 'Crit rate, crit damage and its damage stat'] };
+let pvpDefense = saved('pvpDefense', false), pvpWish = saved('pvpWish', { enemyResistance: 200, enemyAccuracy: 200, champions: [] }), pvpBusy = false;
+function wishPvp(change) { pvpWish = { ...pvpWish, ...change }; save('pvpWish', pvpWish); drawPvp(); }
+function drawPvp() {
+  const t = pvpTeams.find(x => x.defense === pvpDefense), ready = status.syncedAt && champions.length > 0;
+  $('pvpSide').replaceChildren(...[[false, 'Attack'], [true, 'Defense']].map(([d, text]) => toggle(text, pvpDefense === d, () => { pvpDefense = d; save('pvpDefense', d); $('pvpError').textContent = ''; drawPvp(); })));
+  $('pvpFind').hidden = !ready;
+  $('pvpFind').disabled = pvpBusy;
+  $('pvpFind').classList.toggle('main', !t);
+  $('pvpFind').textContent = pvpBusy ? 'Finding your PvP team...' : t ? 'Find again' : `Find my best ${pvpDefense ? 'defense' : 'attack'} team`;
+  if (!ready) { $('pvpWish').replaceChildren(el('p', { className: 'soft', textContent: 'Sync your account first. Then the app can pick a team from your champions.' }), syncButton()); $('pvpTeam').replaceChildren(); return; }
+  const levels = [0, 50, 100, 150, 200, 250, 300, 350, 400, 500], chosen = pvpWish.champions.map(byId).filter(Boolean);
+  const level = (label, key) => select(label, levels.map(v => option(v, v ? count(v) : "Doesn't matter", pvpWish[key] === v)), v => wishPvp({ [key]: Number(v) }));
+  $('pvpWish').replaceChildren(
+    el('p', { className: 'soft', textContent: pvpDefense ? 'Fights for you when others attack you in the classic Arena. Harder to kill and harder to debuff.' : 'For attacking in the classic Arena: go first, weaken them, then hit hard.' }),
+    el('div', { className: 'picks two' }, ...[level('Enemy resistance to beat', 'enemyResistance'), pvpDefense && level('Enemy accuracy to resist', 'enemyAccuracy')].filter(Boolean)),
+    el('p', { className: 'fine', textContent: `The app can't see your opponents. If your debuffs get resisted a lot, choose a higher number.` }),
+    el('div', { className: 'mustPlay' }, el('b', { textContent: 'Must be on the team' }), el('div', { className: 'chips' },
+      ...chosen.map(c => { const b = toggle(`${c.name} \u00d7`, true, () => wishPvp({ champions: pvpWish.champions.filter(id => id !== c.id) })); b.setAttribute('aria-label', `Take ${c.name} off the list`); return b; }),
+      ...chosen.length < 4 ? [el('button', { type: 'button', textContent: chosen.length ? 'Add another' : 'Choose a champion', onclick: () => pickChampion(pvpWish.champions, c => wishPvp({ champions: [...chosen.map(x => x.id), c.id] })) })] : [])));
+  $('pvpTeam').replaceChildren(...!t ? [] : pvpResult(t));
+}
+function pvpResult(t) {
+  const rows = t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c), leader = t.leaders[0], place = { pvpDefense: t.defense }, nameOf = id => byId(id)?.name ?? '?';
+  const asked = JSON.stringify([t.wish.enemyResistance, t.defense && t.wish.enemyAccuracy, [...t.wish.champions].sort()]) !== JSON.stringify([pvpWish.enemyResistance, t.defense && pvpWish.enemyAccuracy, pvpWish.champions.filter(byId).sort()]);
+  const last = t.turns.at(-1);
+  return [
+    stale(t.gearFrom) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
+    asked && el('p', { className: 'flag', textContent: 'You changed what you want. Find again to use it.' }),
+    quickNote(),
+    el('div', { className: 'members four' }, ...rows.map(([m, c]) => el('div', { className: 'member' }, crown(c, leader), card(c, () => openBuild(t.members.map(x => x.build), c.id, t.defense ? 'PvP defense' : 'PvP attack', place, leader)), el('span', { className: `tag ${m.build.gear.every(g => g.alreadyOn) ? 'Worn' : 'Preset'}`, textContent: pvpJobs[m.role][0] })))),
+    el('p', { className: 'soft', textContent: 'Tap a champion for their gear, to send it to Raid, or to choose sets and stats.' }),
+    el('div', { className: 'columns' },
+      el('div', { className: 'info' }, ...[el('b', { textContent: 'Who acts when' }),
+        el('ol', { className: 'turns' }, ...t.turns.map(x => el('li', {}, el('span', { textContent: nameOf(x.championId) }), el('span', { textContent: `${count(x.speed)} speed` })))),
+        !t.inOrder && el('p', { className: 'flag', textContent: "That isn't the best order: buffs and debuffs should come before the damage. Your gear doesn't allow it yet. Raise the speed of whoever is too late, or lower the speed of whoever is too early." }),
+        last && el('p', { textContent: last.outruns === t.turns[0].outruns ? `Your whole team acts before enemies slower than ${count(last.outruns)} speed.` : `Your first champion acts before enemies slower than ${count(t.turns[0].outruns)} speed, and your whole team before those slower than ${count(last.outruns)}.` }),
+        el('p', { className: 'fine', textContent: "Counts the leader's aura, Turn Meter fills and speed buffs of your own team. Enemies that fill their own Turn Meter can still cut in." })].filter(Boolean)),
+      el('div', { className: 'info targets' }, el('b', { textContent: 'Jobs and stats' }), el('ul', {}, ...rows.map(([m, c]) => el('li', {}, el('span', {}, el('b', { textContent: c.name }), el('br'), el('small', { textContent: `${pvpJobs[m.role][1]}${m.brings.length ? `. Brings ${m.brings.join(', ')}` : ''}.` })), el('span', { className: 'goals' }, ...pvpStats(t, m))))))),
+    el('p', { className: 'leadText' }, ...leader ? [el('b', { textContent: `Leader: ${nameOf(leader.championId)}` }), el('br'), `Aura: ${leader.aura}`] : ['Nobody on this team has an aura that works in the Arena, so anyone can lead.']),
+    whyBox(t, { defense: t.defense }),
+    el('p', { className: 'fine', textContent: "Chosen by what their skills do, speed, damage and level. Most passives and masteries aren't counted, and it's no promise that the team wins." })].filter(Boolean);
+}
+/** The stats that matter for a job, with what was asked for. */
+function pvpStats(t, m) {
+  const s = m.build.stats, crit = { Speed: null, CritRate: null, CritDamage: null }, show = { Speed: { Speed: null }, Support: { Speed: null, Health: null, Resistance: t.defense ? t.wish.enemyAccuracy : null }, Control: { Speed: null, Accuracy: t.wish.enemyResistance }, Damage: crit }[m.role];
+  return Object.entries(show).map(([k, need]) => {
+    const now = Math.round(s[k]), low = need && now < need, unit = /^Crit/.test(k) ? '%' : '';
+    return el('span', { className: low ? 'low' : need ? 'ok' : '', textContent: `${statNames[k]} ${count(now)}${unit}${need ? ` / ${need}${low ? ' (low)' : ''}` : ''}` });
+  });
+}
+$('pvpFind').onclick = async () => {
+  const defense = pvpDefense;
+  pvpBusy = true;
+  $('pvpError').textContent = '';
+  drawPvp();
+  try {
+    await ask('pvpTeam', { defense, wish: { ...pvpWish, champions: pvpWish.champions.filter(byId) } });
+    pvpTeams = await ask('pvpTeams');
+  } catch (e) { $('pvpError').textContent = e.message; }
+  pvpBusy = false;
+  drawPvp();
+};
 
 /** Upgrading costs a lot of silver, and events reward it. Says when one is on, or worth waiting for. */
 const silver = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n >= 1000 ? `${count(Math.round(n / 1000))}k` : count(n);
@@ -787,6 +872,7 @@ async function drawBuild() {
     if (sheet === mine) drawBuild();
     try {
       if (place.dungeon) { dungeonTeams = await ask('dungeonTeams'); if (stageView) drawBest(); }
+      else if (place.pvpDefense != null) { pvpTeams = await ask('pvpTeams'); if (!$('pvp').hidden) drawPvp(); }
       else { ({ teams, builds: teamBuilds } = await ask('teams')); if (team) drawTeam(); }
     } catch { /* the next load has it */ }
   };
@@ -826,6 +912,7 @@ function stagePreset(id, solo) {
 }
 /** The name for a build, and the other dungeons that need exactly the same gear. */
 function presetFor(build, place) {
+  if (place?.pvpDefense != null) return { name: place.pvpDefense ? 'PvP defense' : 'PvP attack', same: [] };
   if (!place?.dungeon) return { name: place?.team ? shortName(teams.find(t => t.id === place.team)?.name || 'Team') : build.stage != null ? stagePreset(build.stage, build.goal.startsWith('Solo ')) || 'Dungeon' : shortName(build.goal), same: [] };
   const gear = b => b.gear.map(g => g.gearId).sort((a, b) => a - b).join();
   const ids = [place.dungeon, ...dungeonTeams.filter(t => t.members.some(m => m.championId === build.championId && gear(m.build) === gear(build))).map(t => t.stage)];

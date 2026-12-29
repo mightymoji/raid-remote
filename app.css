@@ -270,6 +270,23 @@ dialog .must { max-width: none; margin: 14px 0; }
 .farmFoot a { color: var(--soft); padding: 10px 0; }
 .members { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; max-width: 760px; }
 .member { position: relative; }
+.members.four { grid-template-columns: repeat(4, 1fr); max-width: 620px; margin-top: 24px; }
+.whyThem { max-width: 760px; box-sizing: border-box; }
+.whyThem ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.whyThem li { display: grid; grid-template-columns: 52px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.whyThem li:first-child { border-top: 0; }
+.whyThem li:last-child { padding-bottom: 0; }
+.whyThem li .face { width: 52px; height: 52px; }
+.whyThem li p { margin: 3px 0 0; font-size: 14px; }
+.whyThem .next, .whyThem .next span { color: var(--soft); }
+.whyThem .next span { font-weight: 600; }
+.picks.two { grid-template-columns: 1fr 1fr; }
+.mustPlay { margin: 14px 0 4px; }
+.mustPlay .chips { margin-top: 8px; }
+.turns { margin: 10px 0; padding: 0; list-style: none; counter-reset: turn; }
+.turns li { display: flex; align-items: center; gap: 10px; padding: 7px 0; counter-increment: turn; }
+.turns li::before { content: counter(turn); flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .08); font: 600 13px var(--display); }
+.turns li > :last-child { margin-left: auto; color: var(--soft); }
 .member .off { position: absolute; z-index: 1; top: -8px; right: -8px; width: 34px; min-height: 34px; padding: 0; border-radius: 50%; font-size: 18px; box-shadow: 0 0 0 3px var(--ground); }
 .member.empty button { width: 100%; height: 100%; min-height: 130px; padding: 4px; border-radius: 10px; background: var(--deep); color: var(--soft); font-size: 28px; font-weight: 400; }
 .lead { position: absolute; z-index: 1; top: -10px; left: 50%; transform: translateX(-50%); padding: 1px 10px; border-radius: 99px; background: var(--gold); color: var(--on-gold); font-size: 12px; font-weight: 600; line-height: 18px; }
@@ -397,10 +414,12 @@ dialog h2 { margin-top: 0; font-size: 20px; letter-spacing: -.01em; }
 }
 @media (max-width: 480px) {
   .members { grid-template-columns: repeat(3, 1fr); gap: 16px 10px; }
+  .members.four { grid-template-columns: repeat(2, 1fr); max-width: 340px; }
   .picks { grid-template-columns: 1.5fr 1fr; }
   .picks label:first-child { grid-column: 1 / -1; }
+  .picks.two label:not(:only-child) { grid-column: auto; }
 }
-@media (max-width: 380px) { #nav { gap: 2px; padding-inline: 4px; } #nav :is(a, button) { font-size: 11px; } #ranks button { padding-inline: 10px; } }
+@media (max-width: 400px) { #nav { gap: 2px; padding-inline: 4px; } #nav :is(a, button) { font-size: 11px; } #ranks button { padding-inline: 10px; } }
 @media (min-width: 760px) {
   .cards { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
   .sheet { grid-template-columns: minmax(340px, 460px) 1fr; }
