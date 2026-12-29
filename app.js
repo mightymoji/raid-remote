@@ -1719,7 +1719,7 @@ function fusionBox(f, page) {
   const percent = Math.round(f.progress * 100);
   return el('div', { className: 'info fusion' }, ...[
     el('div', { className: 'fusionTop' }, tint(el('span', { className: 'face' }, picture(`champion-${f.champion}`)), f), el('div', {}, el('b', { textContent: f.name }),
-      el('p', { className: 'soft', textContent: [f.rarity, f.to && `ends in ${until(f.to)}`, f.owned && 'you have one'].filter(Boolean).join(' \u00b7 ') }))),
+      el('p', { className: 'soft', textContent: [f.rarity, f.to && `ends in ${until(f.to)}`, f.finished ? 'you have fused it' : f.owned && 'you have one'].filter(Boolean).join(' \u00b7 ') }))),
     bar(f.progress, `${f.name}: ${percent}% done`),
     el('div', { className: 'facts' }, amount('Done', `${percent}%`), amount('Silver left', silver(f.silver), own(f.silver, page.silver)), f.energy > 0 && amount('Energy for levels', `about ${count(Math.ceil(f.energy))}`, own(f.energy, page.energy))),
     el('h3', { textContent: 'Champions needed' }),
@@ -1732,9 +1732,14 @@ function partRow(p, page) {
     el('div', { className: 'part' }, tint(el('span', { className: 'face' }, picture(`champion-${part.type}`)), part), el('div', {}, el('b', { textContent: `${part.name} ` }), el('span', { className: `verdict ${p.ready >= p.need ? 'Likely' : p.have ? 'Maybe' : 'NotYet'}`, textContent: `${p.ready} of ${p.need} ready` }),
       p.ready < p.need && el('small', { textContent: `Needs ${part.stars} stars, level ${part.level}, ascended ${part.ascension} times` }),
       el('small', { textContent: [raise > 0 && `${raise} to raise`, left > 0 && (p.made ? `${left} to fuse` : `${left} to get`)].filter(Boolean).join(', ') }))),
-    ...from.filter(([, e]) => live(e)).map(([s, e]) => el('p', { className: 'source', textContent: `${s.count > 1 ? `${s.count} from` : 'From'} ${e.title} at ${count(s.points)} points. ${e.points >= s.points ? 'You reached it: take it if you haven\'t.' : started(e) ? `You have ${count(e.points)}, ends in ${until(e.end)}.` : `Starts ${when(e.start)}.`}` })),
+    ...from.filter(([, e]) => live(e)).map(([s, e]) => el('p', { className: 'source', textContent: `${s.count > 1 ? `${s.count} from` : 'From'} ${e.title} at ${count(s.points)} points. ${e.points >= s.points ? 'You reached it: take it if you haven\'t.' : started(e) ? `You have ${count(e.points)}, ends in ${until(e.end)}.${oddsOf(page, s)}` : `Starts ${when(e.start)}.`}` })),
     left > 0 && from.some(([, e]) => !live(e)) && el('p', { className: 'source gone', textContent: `Already ended: ${from.filter(([, e]) => !live(e)).map(([, e]) => e.title).join(', ')}.` }),
     p.made && el('div', { className: 'made' }, el('p', { textContent: `Fuse ${part.name}${left > 1 ? ` ${left} times` : ''}: ${silver(p.made.fusePrice)} silver${left > 1 ? ' each' : ''}` }), el('ul', { className: 'parts' }, ...p.made.parts.map(x => partRow(x, page))))].filter(Boolean));
+}
+/** "Your shards: 40%" for a fusion's champion that comes from an event for new champions. */
+function oddsOf(page, s) {
+  const v = page.events.find(x => x.event.id === s.event), i = v.event.goals.findIndex(g => g.points === s.points);
+  return v.odds ? ` Chance with your shards: ${chance(v.odds.chances[i])}.` : '';
 }
 function eventBox(v, page) {
   const e = v.event, wanted = e.goals.find(g => g.rewards.some(r => r.kind === 'Champion' || r.kind === 'Fragments')), last = e.goals.at(-1);
@@ -1754,6 +1759,8 @@ function eventBox(v, page) {
 }
 /** What the missing points cost, one line for each way to get them. */
 function costs(v, left, page) {
+  if (v.odds) return oddsBox(v, left);
+  if (v.event.rules.some(r => r.action === 5) && !page.knowsShards) return el('div', {}, el('p', { textContent: 'Sync once to see your chances: the app then reads your shards from Raid.' }), syncButton());
   if (!v.ways.length) return el('p', { className: 'soft', textContent: v.event.rules.some(r => [21, 22, 53, 55].includes(r.action) && !r.resource) ? 'Beat a stage that counts for this, then sync, and the cost shows here.' : `${count(left)} points to go. There's no fair estimate for these tasks: see what gives points below.` });
   const times = (w, each) => Math.ceil(left / each), line = w => {
     const n = times(w, w.points), most = w.least ? times(w, w.least) : n, span = f => most > n ? `${count(f(n))} to ${count(f(most))}` : count(f(n));
@@ -1763,6 +1770,31 @@ function costs(v, left, page) {
   };
   const has = v.ways[0].silver ? `You have ${silver(page.silver)} silver.` : v.ways[0].energy ? `You have ${count(page.energy)} energy.` : '';
   return el('div', { className: 'costs' }, el('p', {}, el('b', { textContent: `About ${count(left)} points to go` }), v.ways.length > 1 && '. Any one of these:'), el('ul', { className: 'rules' }, ...v.ways.map(line)), has && el('p', { className: 'fine', textContent: has }));
+}
+const chance = x => x >= 0.995 ? 'sure' : x <= 0.005 ? 'under 1%' : `${Math.round(x * 100)}%`;
+const chanceClass = x => x >= 0.75 ? 'Likely' : x >= 0.3 ? 'Maybe' : 'NotYet';
+/** The chances in an event for new champions, with the shards the player wants to open. */
+function oddsBox(v, left) {
+  const e = v.event, o = v.odds, at = e.goals.findIndex(g => g.points - e.points === left), mine = o.shards.filter(s => s.have > 0);
+  const box = el('div', { className: 'costs' });
+  const use = async type => {
+    const chosen = o.used.includes(type) ? o.used.filter(x => x !== type) : [...o.used, type];
+    for (const b of box.querySelectorAll('.chips button')) b.disabled = true;
+    try { v.odds = await ask('shardOdds', { event: e.id, use: chosen }); box.replaceWith(oddsBox(v, left)); } catch (x) { $('eventsError').textContent = x.message; }
+  };
+  const needed = o.shards.map(s => [s, s.needed[at]]).filter(([, n]) => n != null);
+  box.append(...[
+    el('p', {}, 'Your chance to get there: ', el('b', { className: `verdict ${chanceClass(o.chances[at])}`, textContent: chance(o.chances[at]) })),
+    mine.length ? el('p', { className: 'soft', textContent: `Counts opening these shards:` }) : el('p', { className: 'soft', textContent: 'You have no shards to open right now.' }),
+    mine.length > 0 && el('div', { className: 'chips small' }, ...mine.map(s => toggle(`${s.name} (${count(s.have)})`, o.used.includes(s.type), () => use(s.type)))),
+    o.high > 0 && el('p', {}, 'That gives about ', el('b', { textContent: `${count(o.average)} points` }), o.high > o.low ? `, mostly ${count(o.low)} to ${count(o.high)}` : '', o.sure > 0 && `, with ${count(o.sure)} from fusions you can do now`, '.'),
+    needed.length > 0 && el('h3', { textContent: 'To be fairly sure, you need one of these' }),
+    needed.length > 0 && el('ul', { className: 'rules' }, ...needed.map(([s, n]) => el('li', {}, el('span', {}, s.name, el('small', { textContent: `You have ${count(s.have)}, ${count(s.each)} points each on average` })), el('b', { textContent: `about ${count(n)}` })))),
+    o.fusions.length > 0 && el('h3', { textContent: 'Fusions that give points' }),
+    o.fusions.length > 0 && el('ul', { className: 'rules' }, ...o.fusions.map(f => el('li', {}, el('span', {}, f.name, el('small', { textContent: f.ready ? 'You can fuse it now. Already counted.' : `${Math.round(f.progress * 100)}% done, ${silver(f.silver)} silver to go` })), el('b', { textContent: `+${count(f.points)}` })))),
+    el('details', {}, el('summary', { textContent: 'Chance for every reward' }), el('ul', { className: 'rules' }, ...e.goals.map((g, i) => el('li', {}, el('span', {}, `${count(g.points)} points`, el('small', { textContent: rewardsText(g) })), el('b', { className: `verdict ${chanceClass(o.chances[i])}`, textContent: chance(o.chances[i]) }))))),
+    el('p', { className: 'fine', textContent: "From Raid's own summoning chances and mercy. The PC can't see how far your mercy already is, so your real chance is the same or better. 2x events aren't counted." })].filter(Boolean));
+  return box;
 }
 /** What gives points, in words. Tasks that give the same are one line. */
 function rulesOf(e) {
