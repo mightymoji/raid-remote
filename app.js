@@ -93,6 +93,8 @@ async function load() {
 }
 
 function fail(e) {
+  if (!$('gear').hidden) { $('gearError').textContent = e.message; return; }
+  if (!$('stages').hidden) { $('stageError').textContent = e.message; return; }
   $('empty').textContent = e.message;
   $('empty').hidden = false;
   if ($('list').hidden && $('champion').hidden) show('list');
@@ -213,16 +215,28 @@ function drawFilter() {
   const kinds = { Debuff: 'Debuffs', Buff: 'Buffs', Bad: 'Other effects on enemies', Good: 'Other effects for your team' };
   const number = new Map();
   for (const c of champions) for (const e of c.effects) number.set(`${e.kind}:${e.name}`, (number.get(`${e.kind}:${e.name}`) ?? 0) + 1);
-  $('effects').replaceChildren(...Object.entries(kinds).flatMap(([kind, title]) => {
+  const icon = name => picture(`effect-${name.replace(/[^A-Za-z]/g, '')}`), missing = saved('showMissing', false);
+  const none = kind => (status?.effects ?? []).filter(e => e.kind === kind && !number.has(`${kind}:${e.name}`)).map(e => e.name).sort((a, b) => a.localeCompare(b));
+  const missingBox = kind => {
+    const list = none(kind), what = kind.toLowerCase();
+    return !list.length ? [el('p', { className: 'fine', textContent: `Your champions bring every ${what} there is.` })] : [
+      el('p', { className: 'fine missingTitle', textContent: `You're missing ${list.length}. None of your champions bring ${list.length === 1 ? 'this' : 'these'}:` }),
+      el('ul', { className: 'missing' }, ...list.map(name => el('li', {}, icon(name), name)))];
+  };
+  const look = champions.length > 0 && toggle('Show what I\'m missing', missing, () => { save('showMissing', !missing); drawFilter(); $('missingToggle').focus(); });
+  if (look) look.id = 'missingToggle';
+  $('effects').replaceChildren(...look ? [el('div', { className: 'chips small missingRow' }, look)] : [], ...Object.entries(kinds).flatMap(([kind, title]) => {
     const list = [...number].filter(([k]) => k.startsWith(`${kind}:`)).map(([k, n]) => [k.slice(kind.length + 1), n]).sort((a, b) => a[0].localeCompare(b[0]));
-    return list.length ? [el('h3', { textContent: title }), el('div', { className: 'chips small' }, ...list.map(([name, n]) => {
+    const real = kind === 'Buff' || kind === 'Debuff'; // Raid has no icons for the others
+    const gaps = missing && real && champions.length ? missingBox(kind) : [];
+    return list.length || gaps.length ? [el('h3', { textContent: title }), el('div', { className: 'chips small' }, ...list.map(([name, n]) => {
       const b = toggle(`${name} (${n})`, filter.effects.includes(name), () => {
         filter.effects = filter.effects.includes(name) ? filter.effects.filter(e => e !== name) : [...filter.effects, name];
         drawFilter();
       });
-      if (kind === 'Buff' || kind === 'Debuff') b.prepend(picture(`effect-${name.replace(/[^A-Za-z]/g, '')}`)); // Raid has no icons for the others
+      if (real) b.prepend(icon(name));
       return b;
-    }))] : [];
+    })), ...gaps] : [];
   }));
   countFilter();
 }
@@ -286,7 +300,7 @@ const stagesOf = () => areas.flatMap(a => a.places.flatMap(p => p.levels.flatMap
 /** Three lists: place, difficulty, stage. */
 function stagePicker(onpick) {
   const all = stagesOf();
-  if (!all.length) return el('p', { className: 'soft', textContent: 'No stage data yet. Sync once from the Champions page.' });
+  if (!all.length) return el('div', { className: 'info' }, el('b', { textContent: 'One sync and this is ready' }), el('p', { textContent: 'The stages come from Raid during a sync.' }), syncButton(true));
   const at = all.find(s => s.id === stageAt) ?? all.find(s => s.place.place === "Dragon's Lair") ?? all[0];
   stageAt = at.id;
   const pick = id => { stageAt = id; save('stage', id); onpick(); };
@@ -336,7 +350,7 @@ async function drawStages() {
       stageView = { id, info, list: null, best: new Map(), running: false };
     }
     showStage();
-    if (stageMode === 'team') return suggestTeam();
+    if (stageMode === 'team') return; // a team is only searched for when somebody presses the button
     const view = stageView;
     if (!view.list) { view.list = await ask('farmers', { stage: id }); if (stageView === view) showStage(); }
   } catch (e) { $('stageError').textContent = e.message; }
@@ -613,14 +627,6 @@ function readyBox(t) {
 
 /** Old, or from before leaders were read. */
 const stale = from => status.syncedAt && new Date(from) < new Date(status.syncedAt);
-let suggestAt = 0;
-/** Finds a team without being asked, once you stop flicking through stages. */
-function suggestTeam() {
-  clearTimeout(suggestAt);
-  const id = stageAt, have = dungeonTeams.find(x => x.stage === id);
-  if (have?.leaders && have.ready && !stale(have.gearFrom)) return;
-  suggestAt = setTimeout(() => { if (stageAt === id && !$('stages').hidden && stageMode === 'team') { if (bestBusy) suggestTeam(); else findBest(); } }, 250);
-}
 
 $('bestFind').onclick = () => findBest();
 async function findBest() {
@@ -1261,7 +1267,7 @@ function drawCleanup() {
   const { ready, total, inUse, keep, roll, sell, kept } = cleanup;
   $('gearTools').hidden = !ready;
   if (!ready) {
-    $('gearPlan').replaceChildren(el('div', { className: 'info' }, el('b', { textContent: 'Sync once more first' }), el('p', { textContent: "This needs to know which pieces are in your presets in Raid, so it never suggests selling those. Your last sync didn't read them yet." })));
+    $('gearPlan').replaceChildren(el('div', { className: 'info' }, el('b', { textContent: 'One sync and this is ready' }), el('p', { textContent: "Your last sync is from before this page existed. It needs to know which gear is in your presets in Raid, so it never suggests selling that." }), syncButton(true)));
     return;
   }
   const selling = cleanTab === 'sell', all = selling ? sell : roll, found = slots.filter(s => all.some(x => x.gear.slot === s));
@@ -1279,6 +1285,7 @@ function drawCleanup() {
     el('p', { className: 'soft', textContent: !all.length ? selling ? 'Nothing to sell right now. Your spare gear is worth keeping.' : 'Nothing worth rolling right now.'
       : selling ? 'Tap a piece to see why. You sell in Raid yourself.' : 'Best first. Upgrade one to +8 in Raid, then sync to see if it was worth it.' }),
     !selling && roll.length > 0 && eventTip(),
+    !selling && roll.length > 0 && !noPc && el('div', { className: 'info keptNote' }, el('span', { textContent: 'Upgraded something?' }), syncButton()),
     ...selling && !cleanSlot ? found.map(s => { const l = sell.filter(x => x.gear.slot === s); return el('section', {}, el('h2', { className: 'cleanHead' }, s, el('small', { textContent: ` ${l.length}` })), grid(l)); }) : [grid(list)],
     kept.length > 0 && el('div', { className: 'info keptNote' }, el('span', { textContent: `You chose to keep ${pieces(kept.length)}.` }), el('button', { type: 'button', textContent: 'Judge them again', onclick: async () => {
       $('gearError').textContent = '';
@@ -1434,15 +1441,22 @@ async function findTeam() {
 }
 // ---- Sync
 
-const drawSync = () => { $('sync').disabled = syncing || noPc; $('sync').textContent = syncing ? 'Syncing...' : 'Sync'; };
+const drawSync = () => {
+  $('sync').disabled = syncing || noPc;
+  $('sync').textContent = syncing ? 'Syncing...' : 'Sync';
+  for (const b of document.querySelectorAll('.syncNow')) { b.disabled = syncing; b.textContent = syncing ? 'Syncing...' : 'Sync now'; }
+};
+/** Sync right where it's needed, so nobody has to go looking for it. The page shows the new data by itself. */
+const syncButton = (main = false) => noPc ? pcButton('Sync now') : el('button', { type: 'button', className: `wide syncNow${main ? ' main' : ''}`, disabled: syncing, textContent: syncing ? 'Syncing...' : 'Sync now', onclick: askSync });
 
-$('sync').onclick = async () => {
+$('sync').onclick = askSync;
+async function askSync() {
   try {
     const r = await ask('sync');
     $('syncText').textContent = r.warning;
     $('syncDialog').showModal();
   } catch (e) { fail(e); }
-};
+}
 $('syncNo').onclick = () => $('syncDialog').close();
 $('syncYes').onclick = async () => {
   $('syncDialog').close();

@@ -79,6 +79,11 @@ select { appearance: none; -webkit-appearance: none; padding-right: 34px; text-o
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips [aria-pressed=true], #filter[aria-pressed=true] { background: color-mix(in srgb, var(--gold) 15%, var(--panel)); color: var(--gold); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent); }
 #effects button { display: inline-flex; align-items: center; gap: 8px; }
+.missingRow { margin-top: 20px; }
+.missingTitle { margin: 14px 0 8px; }
+.missing { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.missing li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px dashed rgb(255 255 255 / 18%); border-radius: 8px; color: var(--soft, #9aa7bd); font-size: 14px; }
+.missing img { filter: grayscale(1); opacity: .7; }
 #effects img { width: 26px; height: 26px; margin-left: -4px; border-radius: 5px; }
 .chips.small button { min-height: 38px; padding: 5px 12px; font-size: 14px; }
 /* A choice between a few things: one bar */
@@ -227,6 +232,8 @@ select { appearance: none; -webkit-appearance: none; padding-right: 34px; text-o
 .event + .spares, .tip + .spares, .info + .spares { margin-top: 16px; }
 @media (min-width: 700px) { .spares { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 10px; } }
 .keptNote { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; }
+#gear .syncNow, #stages .syncNow { margin-top: 12px; }
+#gear .keptNote .syncNow { width: auto; margin: 0; }
 .cleanHow { margin-top: 24px; font-size: 14px; }
 .cleanHow p { margin: 0; padding: 0 16px 14px; color: var(--soft); }
 .spares .tile::before { content: attr(data-slot); position: absolute; z-index: -1; inset: 0; display: grid; place-items: center; color: var(--soft); font-size: 11px; font-weight: 400; }
