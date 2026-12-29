@@ -46,7 +46,8 @@ async function connect() {
   if (socket && socket.readyState <= WebSocket.OPEN) return;
   try {
     const r = await fetch('paired', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-    const { paired, version = '' } = await r.json();
+    const { paired, version = '', light = false } = await r.json();
+    document.documentElement.classList.toggle('light', light); // only ever on the PC itself, when that's a slow one
     if (running && version && version !== running) { location.reload(); return; } // the PC was updated while this page was open
     running ||= version;
     if (!paired) { $('offline').hidden = true; show('pair'); return; }
