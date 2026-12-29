@@ -190,7 +190,7 @@ function drawList() {
   }));
   const found = matching();
   $('champions').replaceChildren(...found.map(c => el('li', {}, card(c, () => openPage(`#/champion/${c.id}`)))));
-  const parts = [filter.sort && `${sortNames[filter.sort]} first`, ...Object.entries(filter.mins).map(([k, v]) => `${sortNames[k]} ${count(v)}+`), ...filter.effects].filter(Boolean);
+  const parts = [filter.sort && `${sortNames[filter.sort]} first`, ...Object.entries(filter.mins).map(([k, v]) => `${sortNames[k]} ${count(v)}+`), rarities.filter(x => filter.rarity.includes(x)).join(' or '), ...filter.effects].filter(Boolean);
   $('filtered').textContent = parts.length ? `${found.length} found: ${parts.join(', ')}` : '';
   $('filtered').hidden = !parts.length;
   $('filter').setAttribute('aria-pressed', parts.length > 0);
@@ -203,18 +203,25 @@ const card = (c, onclick) => tint(el('button', { type: 'button', className: 'car
 
 // Filters stay as you left them.
 const sortNames = { damage: 'Damage', ...statNames };
-const filter = { sort: '', mins: {}, effects: [], ...saved('filter', {}) };
+const rarities = ['Mythical', 'Legendary', 'Epic', 'Rare', 'Uncommon', 'Common'];
+const filter = { sort: '', mins: {}, effects: [], rarity: [], ...saved('filter', {}) };
 const valueOf = (c, key) => key === 'damage' ? c.damage : c.stats[key];
 
 /** Champions that fit the search, stars and filters. */
 function matching(q = $('search').value) {
   const name = q.trim().toLowerCase();
   const found = champions.filter(c => (!stars || c.rank === stars) && c.name.toLowerCase().includes(name)
-    && Object.entries(filter.mins).every(([k, v]) => valueOf(c, k) >= v) && filter.effects.every(e => c.effects.some(x => x.name === e)));
+    && Object.entries(filter.mins).every(([k, v]) => valueOf(c, k) >= v) && filter.effects.every(e => c.effects.some(x => x.name === e))
+    && (!filter.rarity.length || filter.rarity.includes(c.rarity)));
   return filter.sort ? found.sort((a, b) => valueOf(b, filter.sort) - valueOf(a, filter.sort)) : found;
 }
 
 function drawFilter() {
+  $('rarities').replaceChildren(...rarities.map(x => {
+    const on = filter.rarity.includes(x), b = toggle(`${x} (${champions.filter(c => c.rarity === x).length})`, on, () => { filter.rarity = on ? filter.rarity.filter(y => y !== x) : [...filter.rarity, x]; drawFilter(); });
+    b.classList.add('rare');
+    return tint(b, { rarity: x });
+  }));
   $('sorts').replaceChildren(...['', ...Object.keys(sortNames)].map(k => toggle(k ? sortNames[k] : 'Stars', filter.sort === k, () => { filter.sort = k; drawFilter(); })));
   const kinds = { Debuff: 'Debuffs', Buff: 'Buffs', Bad: 'Other effects on enemies', Good: 'Other effects for your team' };
   const number = new Map();
@@ -258,7 +265,7 @@ function drawMins() {
     } }))));
 }
 $('filter').onclick = () => { drawFilter(); drawMins(); $('filterDialog').showModal(); };
-$('filterClear').onclick = () => { Object.assign(filter, { sort: '', mins: {}, effects: [] }); drawFilter(); drawMins(); };
+$('filterClear').onclick = () => { Object.assign(filter, { sort: '', mins: {}, effects: [], rarity: [] }); drawFilter(); drawMins(); };
 $('filterDone').onclick = () => $('filterDialog').close();
 $('filterDialog').addEventListener('close', drawList);
 
@@ -317,18 +324,28 @@ const select = (label, options, onchange) => el('label', {}, label, el('select',
 const option = (value, text, selected) => el('option', { value, textContent: text, selected });
 const stagesOf = () => areas.flatMap(a => a.places.flatMap(p => p.levels.flatMap(l => l.stages.map(s => ({ ...s, area: a.area, place: p, level: l })))));
 
+// The campaign has a stage of its own, so farming it doesn't change the dungeon somebody is working on.
+let farmAt = saved('farmStage', 0);
+const chapterOf = s => Math.floor(s.id / 10000) % 100;
+/** 12-3 pays the most silver, so that on the hardest difficulty they have beaten. */
+function farmStart(all) {
+  const beaten = all.filter(s => s.beaten), favorite = s => chapterOf(s) === 12 && s.name === '3';
+  return beaten.findLast(favorite) ?? beaten.at(-1) ?? all.find(favorite) ?? all[0];
+}
+
 /** Three lists: place, difficulty, stage. */
-function stagePicker(onpick) {
-  const all = stagesOf();
+function stagePicker(onpick, farm = false) {
+  const all = stagesOf().filter(s => !farm || s.area === 'Campaign');
   if (!all.length) return el('div', { className: 'info' }, el('b', { textContent: 'One sync and this is ready' }), el('p', { textContent: 'The stages come from Raid during a sync.' }), syncButton(true));
-  const at = all.find(s => s.id === stageAt) ?? all.find(s => s.place.place === "Dragon's Lair") ?? all[0];
-  stageAt = at.id;
-  const pick = id => { stageAt = id; save('stage', id); onpick(); };
+  const at = all.find(s => s.id === (farm ? farmAt : stageAt)) ?? (farm ? farmStart(all) : all.find(s => s.place.place === "Dragon's Lair") ?? all[0]);
+  if (farm) farmAt = at.id; else stageAt = at.id;
+  const pick = id => { if (farm) { farmAt = id; save('farmStage', id); } else { stageAt = id; save('stage', id); } onpick(); };
+  const places = farm ? areas.filter(a => a.area === 'Campaign') : areas;
   // Keep the same stage number when the place or difficulty changes, where there is one.
   const near = list => (list.find(s => s.name === at.name) ?? list[0]).id;
   return el('div', { className: 'picks' },
-    select('Place', areas.map(a => { const g = el('optgroup', { label: a.area }, ...a.places.map(p => option(p.place, p.place, p === at.place))); return g; }), name => {
-      const p = areas.flatMap(a => a.places).find(x => x.place === name);
+    select(farm ? 'Chapter' : 'Place', places.map(a => { const g = el('optgroup', { label: a.area }, ...a.places.map(p => option(p.place, a.area === 'Campaign' ? `${chapterOf(p.levels[0].stages[0])}. ${p.place}` : p.place, p === at.place))); return g; }), name => {
+      const p = places.flatMap(a => a.places).find(x => x.place === name);
       pick(near((p.levels.find(l => l.difficulty === at.level.difficulty) ?? p.levels[0]).stages));
     }),
     select('Difficulty', at.place.levels.map(l => option(l.difficulty, l.difficulty || 'Normal', l === at.level)), d => pick(near(at.place.levels.find(l => l.difficulty === d).stages))),
@@ -348,8 +365,9 @@ function soloText(r) {
 
 let stageView = null, stageMode = saved('stageMode', 'team'), bestBusy = 0;
 async function drawStages() {
-  $('stagePick').replaceChildren(stagePicker(drawStages));
-  $('stageMode').replaceChildren(...!areas.length ? [] : [['team', 'Best team'], ['solo', 'Farm it alone'], ['proven', 'Solo farmers']].map(([m, text]) => toggle(text, stageMode === m, () => { stageMode = m; save('stageMode', m); drawStages(); })));
+  const campaign = stageMode === 'campaign';
+  $('stagePick').replaceChildren(stagePicker(drawStages, campaign));
+  $('stageMode').replaceChildren(...!areas.length ? [] : [['team', 'Best team'], ['solo', 'Alone'], ['campaign', 'Campaign'], ['proven', 'Solo farmers']].map(([m, text]) => toggle(text, stageMode === m, () => { stageMode = m; save('stageMode', m); drawStages(); })));
   $('stageError').textContent = '';
   const proven = stageMode === 'proven';
   $('stagePick').hidden = $('stageInfo').hidden = proven;
@@ -358,13 +376,13 @@ async function drawStages() {
     for (const id of ['farmers', 'stageBest', 'bestFind', 'bestTeam']) $(id).hidden = true;
     return areas.length ? checkProven() : undefined;
   }
-  const id = stageAt;
+  const id = campaign ? farmAt : stageAt;
   if (stageView?.id !== id) { stageView = null; $('stageInfo').replaceChildren(); $('farmers').replaceChildren(); $('stageBest').hidden = true; }
   if (!id || !areas.length) return;
   try {
     if (!stageView) {
       const info = await ask('stage', { stage: id });
-      if (stageAt !== id) return;
+      if ((stageMode === 'campaign' ? farmAt : stageAt) !== id) return;
       stageView = { id, info, list: null, best: new Map(), running: false };
     }
     showStage();
@@ -376,16 +394,16 @@ async function drawStages() {
 
 const better = (a, b) => ['Likely', 'Maybe', 'NotYet'].indexOf(a.verdict) - ['Likely', 'Maybe', 'NotYet'].indexOf(b.verdict) || (a.verdict === 'NotYet' ? 0 : a.turns - b.turns);
 function showStage() {
-  const { info, list, best, running } = stageView, alone = stageMode === 'solo';
+  const { info, list, best, running } = stageView, farm = stageMode === 'campaign', alone = farm || stageMode === 'solo';
   drawBest();
   $('farmers').hidden = !alone;
   $('stageInfo').replaceChildren(el('div', { className: 'info' },
     el('b', { textContent: `${info.enemy}, ${info.affinity}` }),
     el('div', { className: 'facts' }, ...['Health', 'Attack', 'Defense', 'Speed', 'Resistance'].map(s => el('span', {}, el('small', { textContent: `${statNames[s]} ` }), count(info.stats[s])))),
-    el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.${alone ? " These are estimates: most passives aren't counted." : ''}` })));
+    el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.${alone ? " These are estimates: most passives aren't counted." : ''}${farm ? ' Fewest turns first. The champions you take along to level up are not counted.' : ''}` })));
   const rows = (list ?? []).map(x => ({ c: champions.find(c => c.id === x.champion), now: x.now, best: best.get(x.champion) })).filter(x => x.c)
     .sort((a, b) => better(a.best ?? a.now, b.best ?? b.now) || b.c.damage - a.c.damage).slice(0, 40);
-  $('farmers').replaceChildren(...rows.map(x => el('li', {}, tint(el('button', { type: 'button', className: 'person', onclick: () => { tab = '#stage'; stageKind = 'solo'; keepTab = true; openPage(`#/champion/${x.c.id}`); } },
+  $('farmers').replaceChildren(...rows.map(x => el('li', {}, tint(el('button', { type: 'button', className: 'person', onclick: () => { tab = farm ? '#farm' : '#stage'; if (!farm) stageKind = 'solo'; keepTab = true; openPage(`#/champion/${x.c.id}`); } },
     face(x.c), el('span', {}, el('b', { textContent: x.c.name }),
       el('span', {}, 'Now: ', verdict(x.now), `. ${soloText(x.now)}`),
       x.best && el('span', {}, 'Best gear: ', verdict(x.best), `. ${soloText(x.best)}`))), x.c))));
@@ -746,7 +764,8 @@ async function findBest() {
 
 let current = null, worn = null, builds = [], tab = '', busy = '', keepTab = false;
 let stageKind = 'team', solo = null; // the Dungeon tab: a build for a team, or for farming alone
-const special = { '#custom': 'Custom', '#stage': 'Dungeon' };
+const special = { '#custom': 'Custom', '#stage': 'Dungeon', '#farm': 'Campaign' };
+const alone = () => tab === '#farm' || tab === '#stage' && stageKind === 'solo', tabStage = () => tab === '#farm' ? farmAt : stageAt;
 
 async function openChampion(c) {
   if (current?.id !== c.id && !keepTab) tab = '';
@@ -773,13 +792,13 @@ const sharedGoals = () => goals.filter(g => g.champion == null);
 const stageNow = () => stagesOf().find(s => s.id === stageAt);
 function buildShown() {
   if (tab === '#custom') return builds.find(b => b.goal === 'Custom');
-  if (tab === '#stage') return builds.findLast(b => b.stage === stageAt && b.goal.startsWith('Solo ') === (stageKind === 'solo'));
+  if (tab === '#stage' || tab === '#farm') return builds.findLast(b => b.stage === tabStage() && b.goal.startsWith('Solo ') === alone());
   return builds.find(b => b.goal === tab && b.stage == null);
 }
 
 function drawChampion() {
   if (tab && !special[tab] && !sharedGoals().some(g => g.name === tab)) tab = '';
-  $('tabs').replaceChildren(...['', '#stage', '#custom', ...sharedGoals().map(g => g.name)].map(name => {
+  $('tabs').replaceChildren(...['', '#stage', '#farm', '#custom', ...sharedGoals().map(g => g.name)].map(name => {
     const b = el('button', { type: 'button', textContent: special[name] ?? (name || 'Wearing now'), onclick: () => { tab = name; $('findError').textContent = ''; drawSetup(); drawChampion(); suggestBuild(); } });
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', tab === name);
@@ -797,12 +816,12 @@ function drawChampion() {
   drawBoard(shown?.gear ?? [], !!build);
   $('sets').textContent = shown ? setsText(shown) : '';
 
-  $('find').disabled = !!busy || tab === '#stage' && !areas.length;
-  $('find').textContent = busy ? `Searching: ${busy}...` : !tab ? 'Find all builds' : tab === '#stage' ? (stageKind === 'solo' ? 'Check solo farming' : 'Find dungeon build')
+  $('find').disabled = !!busy || /^#(stage|farm)$/.test(tab) && !areas.length;
+  $('find').textContent = busy ? `Searching: ${busy}...` : !tab ? 'Find all builds' : tab === '#farm' ? 'Find the fastest build' : tab === '#stage' ? (stageKind === 'solo' ? 'Check solo farming' : 'Find dungeon build')
     : build ? 'Search again' : `Find ${special[tab] ?? tab} build`;
 
   $('flags').replaceChildren(...build ? flagsOf(build) : []);
-  const result = tab === '#stage' && stageKind === 'solo' && solo?.stage === stageAt ? solo : null;
+  const result = alone() && solo?.stage === tabStage() ? solo : null;
   $('solo').replaceChildren(...!result ? [] : [el('div', { className: 'info' },
     el('p', {}, el('b', { textContent: 'Now: ' }), verdict(result.now), `. ${soloText(result.now)}`),
     result.best && el('p', {}, el('b', { textContent: 'With this gear: ' }), verdict(result.best), `. ${soloText(result.best)}`),
@@ -1467,6 +1486,10 @@ const statSliders = (mins, now = null, others = {}) => statList.map(s => {
 function drawSetup() {
   if (tab === '#custom') {
     $('setup').replaceChildren(el('h3', { textContent: 'At least this much' }), ...statSliders(custom.mins), el('h3', { textContent: 'Then as much as possible of' }), el('div', { className: 'chips' }, ...Object.keys(aims).map(a => toggle(a === 'Both' ? 'Damage and survival' : a, custom.aim === a, () => { custom.aim = a; drawSetup(); }))));
+  } else if (tab === '#farm') {
+    $('setup').replaceChildren(stagePicker(() => { drawSetup(); drawChampion(); suggestBuild(); }, true),
+      el('p', { className: 'soft', textContent: `Finds the gear that lets ${current.name} clear it alone in the fewest turns, with winning safely first.` }),
+      el('button', { type: 'button', className: 'wide', textContent: 'Who farms this fastest?', onclick: () => { stageMode = 'campaign'; save('stageMode', stageMode); openPage('#/stages'); } }));
   } else if (tab === '#stage') {
     $('setup').replaceChildren(stagePicker(() => { drawSetup(); drawChampion(); suggestBuild(); }), el('div', { className: 'chips kinds' },
       toggle('Part of a team', stageKind === 'team', () => { stageKind = 'team'; drawSetup(); drawChampion(); suggestBuild(); }),
@@ -1503,19 +1526,19 @@ $('borrow').onchange = () => saveChoice({ borrow: $('borrow').checked }, 'saveCh
 let buildAt = 0;
 function suggestBuild() {
   clearTimeout(buildAt);
-  if (!tab || tab === '#custom' && !(buildShown() && setsChanged(buildShown())) || tab === '#stage' && !areas.length) return;
-  const [c, t, stage, kind] = [current, tab, stageAt, stageKind], same = () => current === c && tab === t && stageAt === stage && stageKind === kind && !$('champion').hidden;
+  if (!tab || tab === '#custom' && !(buildShown() && setsChanged(buildShown())) || /^#(stage|farm)$/.test(tab) && !areas.length) return;
+  const [c, t, stage, kind] = [current, tab, tabStage(), alone()], same = () => current === c && tab === t && tabStage() === stage && alone() === kind && !$('champion').hidden;
   buildAt = setTimeout(() => {
     if (!same()) return;
     if (busy) return suggestBuild();
     const b = buildShown();
-    if (!b || stale(b.gearFrom) || setsChanged(b) || kind === 'solo' && t === '#stage' && solo?.stage !== stage) findBuild();
+    if (!b || stale(b.gearFrom) || setsChanged(b) || kind && solo?.stage !== stage) findBuild();
   }, 250);
 }
 
 $('find').onclick = () => findBuild();
 async function findBuild() {
-  const c = current, wanted = tab, stage = stageAt, kind = stageKind;
+  const c = current, wanted = tab, stage = tabStage(), kind = alone();
   busy = special[wanted] ?? (wanted || 'all goals');
   $('findError').textContent = '';
   drawChampion();
@@ -1525,7 +1548,7 @@ async function findBuild() {
       const { weights = {}, damage = 0, survival = 0 } = aims[custom.aim];
       goals = await ask('saveGoal', { goal: { name: 'Custom', champion: c.id, minimums: custom.mins, weights, damage, survival } });
       await ask('optimize', { champion: c.id, goals: ['Custom'] });
-    } else if (wanted === '#stage' && kind === 'solo') {
+    } else if (kind) {
       const r = await ask('solo', { champion: c.id, stage });
       if (current === c) solo = { stage, ...r };
     } else if (wanted === '#stage') await ask('stageBuild', { champion: c.id, stage });
