@@ -79,13 +79,34 @@ function listen() {
   say();
 }
 
+/** Starts a new version right after opening the app, or else once it's in the background, so it never gets in the way. */
+function renew(registration) {
+  const sw = navigator.serviceWorker, opened = performance.now();
+  if (!sw.controller) return; // the first visit: nothing to renew
+  let going = false;
+  const start = next => {
+    const go = () => {
+      if (going || !document.hidden && (performance.now() - opened > 15000 || document.querySelector('dialog[open]') || location.hash === '#from-pc')) return;
+      going = true;
+      sw.addEventListener('controllerchange', () => location.reload(), { once: true });
+      next.postMessage('take-over');
+    };
+    go();
+    document.addEventListener('visibilitychange', go);
+  };
+  const watch = next => { if (next.state === 'installed') start(next); else next.addEventListener('statechange', () => { if (next.state === 'installed') start(next); }); };
+  if (registration.waiting) start(registration.waiting);
+  else if (registration.installing) watch(registration.installing);
+  registration.addEventListener('updatefound', () => watch(registration.installing));
+}
+
 window.phone = {
   ask,
   /** True when there's data to work with. Otherwise the page shows how to bring it over. */
   async ready() {
     if ('serviceWorker' in navigator) {
       try {
-        await navigator.serviceWorker.register('sw.js');
+        renew(await navigator.serviceWorker.register('sw.js'));
         // The pictures come from it, so wait until it's in charge. The app also works without.
         if (!navigator.serviceWorker.controller) await Promise.race([new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })), new Promise(r => setTimeout(r, 4000))]);
       } catch { /* private browsing */ }

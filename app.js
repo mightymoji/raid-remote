@@ -27,7 +27,7 @@ let champions = [], goals = [], status = null, stars = saved('stars', 0), syncin
 // ---- Connection
 
 const noPc = document.documentElement.dataset.on === 'phone';
-let socket = null, nextId = 1, retry = 0;
+let socket = null, nextId = 1, retry = 0, running = ''; // the version this page came with
 const waiting = new Map();
 
 function ask(type, more = {}) {
@@ -46,7 +46,10 @@ async function connect() {
   if (socket && socket.readyState <= WebSocket.OPEN) return;
   try {
     const r = await fetch('paired', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-    if (!(await r.json()).paired) { $('offline').hidden = true; show('pair'); return; }
+    const { paired, version = '' } = await r.json();
+    if (running && version && version !== running) { location.reload(); return; } // the PC was updated while this page was open
+    running ||= version;
+    if (!paired) { $('offline').hidden = true; show('pair'); return; }
   } catch { lost(); return; }
   if (socket && socket.readyState <= WebSocket.OPEN) return;
   const s = socket = new WebSocket(`ws://${location.host}/ws`);
@@ -1252,7 +1255,6 @@ async function openCleanup() {
   drawCleanup();
 }
 addEventListener('scroll', () => $('gearTools').classList.toggle('over', $('gearTools').getBoundingClientRect().top <= 0), { passive: true });
-const openInRaidReady = false; // until it's been tried in Raid itself
 const forSlot = list => list.filter(x => !cleanSlot || x.gear.slot === cleanSlot);
 const pieces = n => `${count(n)} ${n === 1 ? 'piece' : 'pieces'}`;
 function drawCleanup() {
@@ -1298,7 +1300,7 @@ function openSpare(x, error = '') {
     item(x.gear),
     el('h3', { textContent: selling ? 'Why sell it' : 'Why roll it' }), el('p', { textContent: x.why }),
     selling && x.silver != null && el('p', { className: 'soft', textContent: `Sells for ${count(x.silver)} silver. Selling can't be undone.` }),
-    openInRaidReady && (noPc ? pcButton('Open in Raid') : el('button', { type: 'button', className: 'wide main', textContent: 'Open in Raid', onclick: () => openInRaid(x) })),
+    noPc ? pcButton('Open in Raid') : el('button', { type: 'button', className: 'wide main', textContent: 'Open in Raid', onclick: () => openInRaid(x) }),
     selling && el('button', { type: 'button', className: 'wide', textContent: 'Keep this piece', onclick: async e => {
       e.target.disabled = true;
       try { cleanup = await ask('keepPiece', { gear: x.gear.gearId, keep: true }); } catch (err) { if ($('spareDialog').open && spareAt === x.gear.gearId) openSpare(x, err.message); return; }
