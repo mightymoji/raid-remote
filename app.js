@@ -713,7 +713,7 @@ function drawBest() {
 const reasons = new Map();
 function whyBox(t, ask_) {
   const box = el('div', { className: 'info whyThem' }), key = JSON.stringify([ask_, t.gearFrom, gearKey(t)]);
-  const fill = r => box.replaceChildren(...[el('b', { textContent: 'Why these champions' }), r.oldSync && el('p', { className: 'soft', textContent: 'Sync once, and fights count your champions\' passives and everything their skills do. Until then some teams look weaker or stronger than they are.' }), r.oldSync && syncButton(), r.place && el('p', { className: 'soft', textContent: r.place }),
+  const fill = r => box.replaceChildren(...[el('b', { textContent: 'Why these champions' }), r.oldSync && el('p', { className: 'soft', textContent: 'Sync once, and fights count everything your champions\' skills, passives and masteries do. Until then some teams look weaker or stronger than they are.' }), r.oldSync && syncButton(), r.place && el('p', { className: 'soft', textContent: r.place }),
     el('ul', {}, ...r.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('li', {}, tint(face(c), c), el('div', {}, ...[el('b', { textContent: c.name }), el('p', { textContent: m.why.join(' ') }),
       m.nextText && el('p', { className: 'next' }, el('span', { textContent: 'Why not someone else? ' }), m.nextText)].filter(Boolean)))))].filter(Boolean));
   if (reasons.has(key)) fill(reasons.get(key));
@@ -917,7 +917,7 @@ function drawChampion() {
       : el('p', {}, el('b', { textContent: 'With this gear: ' }), verdict(result.best), `. ${soloText(result.best)}`)),
     result.now.bossRules?.length > 0 && el('p', { className: 'fine', textContent: `The boss has rules this can't count (${result.now.bossRules.join(', ')}), so it never says Likely here.` }),
     el('p', { className: 'fine', textContent: "An estimate with average luck. A few passives, masteries and boss rules aren't counted." }),
-    result.oldSync && el('p', { className: 'fine', textContent: 'Sync once to count this champion\'s passives and the conditions in its skills. Until then this can be off.' }), result.oldSync && syncButton())]);
+    result.oldSync && el('p', { className: 'fine', textContent: 'Sync once to count all of this champion\'s passives and masteries. Until then this can be off.' }), result.oldSync && syncButton())]);
 
   const place = build && { goal: build.goal }, c = current, done = b => { builds = builds.map(x => x.goal === b.goal ? b : x); if (current === c) drawChampion(); };
   const stats = build ? statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)) : worn && !tab ? statsTable(worn.stats) : null;
