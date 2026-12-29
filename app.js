@@ -1230,48 +1230,74 @@ async function findBuild() {
   if (current === c) $('findError').textContent = problem;
 }
 
-// ---- Gear cleanup: what to keep, roll or sell. Advice only.
+// ---- Gear cleanup: what to sell or roll, as a grid like Raid's own inventory. Advice only.
 
-let cleanup = null, cleanSlot = '';
+let cleanup = null, cleanSlot = '', cleanTab = 'sell', spareAt = null;
 async function openCleanup() {
   $('gearError').textContent = '';
   if (cleanup) drawCleanup();
   try { cleanup = await ask('cleanup'); } catch (e) { $('gearError').textContent = e.message; return; }
   drawCleanup();
 }
-async function cleanAction(type, more) {
-  $('gearError').textContent = '';
-  try { cleanup = await ask(type, more); drawCleanup(); } catch (e) { $('gearError').textContent = e.message; }
-}
+addEventListener('scroll', () => $('gearTools').classList.toggle('over', $('gearTools').getBoundingClientRect().top <= 0), { passive: true });
+const forSlot = list => list.filter(x => !cleanSlot || x.gear.slot === cleanSlot);
+const pieces = n => `${count(n)} ${n === 1 ? 'piece' : 'pieces'}`;
 function drawCleanup() {
   const { ready, total, inUse, keep, roll, sell, kept } = cleanup;
+  $('gearTools').hidden = !ready;
   if (!ready) {
     $('gearPlan').replaceChildren(el('div', { className: 'info' }, el('b', { textContent: 'Sync once more first' }), el('p', { textContent: "This needs to know which pieces are in your presets in Raid, so it never suggests selling those. Your last sync didn't read them yet." })));
     return;
   }
-  const found = slots.filter(s => sell.some(x => x.gear.slot === s));
+  const selling = cleanTab === 'sell', all = selling ? sell : roll, found = slots.filter(s => all.some(x => x.gear.slot === s));
   if (!found.includes(cleanSlot)) cleanSlot = '';
-  const shown = sell.filter(x => !cleanSlot || x.gear.slot === cleanSlot), worth = shown.reduce((a, x) => a + (x.silver ?? 0), 0);
-  const row = (x, extra) => el('li', {}, item(x.gear), el('div', { className: 'spareWhy' }, el('p', { textContent: x.why }), extra));
+  const list = forSlot(all), sum = l => l.reduce((a, x) => a + (x.silver ?? 0), 0), worth = sum(list);
+  const go = change => () => { change(); drawCleanup(); const top = $('gearPlan').offsetTop - $('gearTools').offsetHeight - 14; if (scrollY > top) scrollTo(0, top); };
+  const along = $('gearTools').querySelector('.cleanSlots')?.scrollLeft ?? 0; // keep the row where it was
+  const bar = el('div', { className: 'chips cleanSlots', role: 'group', ariaLabel: 'Slot' }, ...['', ...found].map(s => toggle(s || 'All', cleanSlot === s, go(() => { cleanSlot = s; }))));
+  $('gearTools').replaceChildren(el('div', { className: 'halves', role: 'group', ariaLabel: 'What to do' },
+    toggle(`Sell (${sell.length})`, selling, go(() => { cleanTab = 'sell'; cleanSlot = ''; })), toggle(`Roll first (${roll.length})`, !selling, go(() => { cleanTab = 'roll'; cleanSlot = ''; }))), ...found.length > 1 ? [bar] : []);
+  bar.scrollLeft = along;
+  const grid = l => el('div', { className: 'spares' }, ...l.map(x => { const t = tile(x.gear, { open: () => openSpare(x) }); t.dataset.slot = x.gear.slot; return t; }));
   $('gearPlan').replaceChildren(...[
-    el('div', { className: 'info facts cleanFacts' }, ...[['Total', total], ['In use', inUse], ['Keep', keep], ['Roll first', roll.length], ['Could sell', sell.length]].map(([name, n]) => el('span', {}, el('small', { textContent: `${name} ` }), count(n)))),
-    el('p', { className: 'fine', textContent: 'In use means worn, in a preset in Raid, or in a build, team or favorite saved here. Those are never suggested, and neither are your best spare pieces for each kind of champion.' }),
-    roll.length > 0 && el('h2', { textContent: 'Roll to +8, then decide' }),
-    roll.length > 0 && el('p', { className: 'soft', textContent: 'Promising pieces, best first. Upgrade one to +8 in Raid, then sync. This page then says whether its rolls were good enough.' }),
-    roll.length > 0 && eventTip(),
-    roll.length > 0 && el('ul', { className: 'swaps spare' }, ...roll.map(x => row(x))),
-    roll.length > 0 && silverNote(roll.map(x => ({ silver: x.silver }))),
-    el('h2', { textContent: 'You could probably sell' }),
-    !sell.length && el('p', { className: 'soft', textContent: 'Nothing right now. Your spare gear is worth keeping.' }),
-    sell.length > 0 && el('p', { className: 'soft', textContent: "Selling can't be undone, so look at each piece first. Tap Keep this if you disagree." }),
-    sell.length > 0 && el('div', { className: 'chips cleanSlots', role: 'group', ariaLabel: 'Slot' }, ...['', ...found].map(s => toggle(s ? `${s} ${sell.filter(x => x.gear.slot === s).length}` : `All ${sell.length}`, cleanSlot === s, () => { cleanSlot = s; drawCleanup(); }))),
-    worth > 0 && el('p', { className: 'silver' }, el('b', { textContent: `About ${silver(worth)} silver` }), ` for ${shown.length === 1 ? 'this piece' : `these ${shown.length} pieces`}.`),
-    sell.length > 0 && el('ul', { className: 'swaps spare' }, ...shown.map(x => row(x, el('div', { className: 'spareFoot' }, el('span', { textContent: x.silver != null ? `Sells for ${count(x.silver)}` : '' }), el('button', { type: 'button', textContent: 'Keep this', onclick: () => cleanAction('keepPiece', { gear: x.gear.gearId, keep: true }) }))))),
-    kept.length > 0 && el('div', { className: 'info keptNote' }, el('span', { textContent: `You chose to keep ${kept.length} ${kept.length === 1 ? 'piece' : 'pieces'}.` }), el('button', { type: 'button', textContent: 'Judge them again', onclick: () => cleanAction('forgetKept') })),
-    el('p', { className: 'fine', textContent: "The advice is this app's own judgement of how well stats, set and main stat fit together. It doesn't know what you're planning." }),
+    list.length > 0 && el('p', { className: 'cleanSum' }, el('b', { textContent: pieces(list.length) }), worth > 0 && ` ${selling ? 'worth' : 'to try, for'} about ${silver(worth)} silver`),
+    el('p', { className: 'soft', textContent: !all.length ? selling ? 'Nothing to sell right now. Your spare gear is worth keeping.' : 'Nothing worth rolling right now.'
+      : selling ? 'Tap a piece to see why. You sell in Raid yourself.' : 'Best first. Upgrade one to +8 in Raid, then sync to see if it was worth it.' }),
+    !selling && roll.length > 0 && eventTip(),
+    ...selling && !cleanSlot ? found.map(s => { const l = sell.filter(x => x.gear.slot === s); return el('section', {}, el('h2', { className: 'cleanHead' }, s, el('small', { textContent: ` ${l.length}` })), grid(l)); }) : [grid(list)],
+    kept.length > 0 && el('div', { className: 'info keptNote' }, el('span', { textContent: `You chose to keep ${pieces(kept.length)}.` }), el('button', { type: 'button', textContent: 'Judge them again', onclick: async () => {
+      $('gearError').textContent = '';
+      try { cleanup = await ask('forgetKept'); drawCleanup(); } catch (e) { $('gearError').textContent = e.message; }
+    } })),
+    el('details', { className: 'cleanHow' }, el('summary', { textContent: 'How this works' }),
+      el('p', { textContent: `You have ${pieces(total)}: ${count(inUse)} in use, ${count(keep)} worth keeping, ${roll.length} to roll first and ${sell.length} you could sell.` }),
+      el('p', { textContent: 'In use means worn, in a preset in Raid, or in a build, team or favorite saved here. Those are never suggested, and neither are your best spare pieces for each kind of champion.' }),
+      el('p', { textContent: "The advice is this app's own judgement of how well stats, set and main stat fit together. It doesn't know what you're planning." })),
   ].filter(Boolean));
 }
-
+/** One piece in a sheet, with the ones around it a tap away. */
+function openSpare(x, error = '') {
+  spareAt = x.gear.gearId;
+  const selling = cleanTab === 'sell', list = forSlot(selling ? cleanup.sell : cleanup.roll), i = list.findIndex(y => y.gear.gearId === spareAt);
+  const step = (text, to) => el('button', { type: 'button', textContent: text, disabled: !list[to], onclick: () => openSpare(list[to]) });
+  $('spareSheet').replaceChildren(...[
+    el('div', { className: 'spareTop' }, el('span', { className: 'soft', textContent: `${i + 1} of ${list.length}` }), el('button', { type: 'button', textContent: 'Close', onclick: () => $('spareDialog').close() })),
+    item(x.gear),
+    el('h3', { textContent: selling ? 'Why sell it' : 'Why roll it' }), el('p', { textContent: x.why }),
+    selling && x.silver != null && el('p', { className: 'soft', textContent: `Sells for ${count(x.silver)} silver. Selling can't be undone.` }),
+    selling && el('button', { type: 'button', className: 'wide', textContent: 'Keep this piece', onclick: async e => {
+      e.target.disabled = true;
+      try { cleanup = await ask('keepPiece', { gear: x.gear.gearId, keep: true }); } catch (err) { if ($('spareDialog').open && spareAt === x.gear.gearId) openSpare(x, err.message); return; }
+      drawCleanup();
+      if (!$('spareDialog').open || spareAt !== x.gear.gearId) return;
+      const left = forSlot(cleanup.sell), next = left[Math.min(i, left.length - 1)];
+      if (next) openSpare(next); else $('spareDialog').close();
+    } }),
+    error && el('p', { className: 'error', role: 'alert', textContent: error }),
+    el('div', { className: 'row stick spareSteps' }, step('Previous', i - 1), step('Next', i + 1)),
+  ].filter(Boolean));
+  if (!$('spareDialog').open) $('spareDialog').showModal();
+}
 // ---- Teams
 
 const byId = id => champions.find(c => c.id === id);

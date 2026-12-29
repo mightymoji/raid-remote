@@ -118,8 +118,8 @@
 
 <main id="gear" hidden>
   <h1>Gear cleanup</h1>
-  <p class="soft">Finds spare gear you can let go of, and pieces worth a try. It only advises: you upgrade and sell in Raid yourself.</p>
   <p id="gearError" class="error" role="alert"></p>
+  <div id="gearTools" hidden></div>
   <div id="gearPlan"></div>
 </main>
 
@@ -238,6 +238,9 @@
 <dialog id="pieceDialog" aria-label="Gear details">
   <div id="piece"></div>
   <button id="pieceClose">Close</button>
+</dialog>
+<dialog id="spareDialog" aria-label="Spare piece">
+  <div id="spareSheet"></div>
 </dialog>
 <dialog id="syncDialog" aria-labelledby="syncTitle">
   <h2 id="syncTitle">Sync now?</h2>
