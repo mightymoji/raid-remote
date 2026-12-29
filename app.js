@@ -306,7 +306,7 @@ function tile(g, { fresh = false, open = null } = {}) {
   return t;
 }
 /** The complete sets, and what their effects add that the stats don't show. */
-const setsText = b => (b.sets.length ? `Sets: ${b.sets.join(', ')}.` : 'No complete sets') + (b.setDamage >= 0.01 ? ` They add about ${Math.round(b.setDamage * 100)}% damage on top of the stats: ${b.setWords.join(', ')}.` : '') + (b.setHelp >= 0.01 ? ` With them its heals, buffs or debuffs come about ${Math.round(b.setHelp * 100)}% more often.` : '') + (b.forDebuffs ? ` Aims for ${count(b.forDebuffs)} accuracy, so its debuffs land in the hardest main dungeon stage you've beaten.` : '') + (b.setNote ? ` ${b.setNote}` : '');
+const setsText = b => (b.sets.length ? `Sets: ${b.sets.join(', ')}.` : 'No complete sets') + (b.setDamage >= 0.01 ? ` They add about ${Math.round(b.setDamage * 100)}% damage on top of the stats: ${b.setWords.join(', ')}.` : '') + (b.setHelp >= 0.01 ? ` With them its heals, buffs or debuffs come about ${Math.round(b.setHelp * 100)}% more often.` : '') + ((b.setWhy ?? []).length ? ` ${b.setWhy.join(' ')}` : '') + (b.forDebuffs ? ` Aims for ${count(b.forDebuffs)} accuracy, so its debuffs land in the hardest main dungeon stage you've beaten.` : '') + (b.setNote ? ` ${b.setNote}` : '');
 const setName = g => g.set === 'None' ? 'No set' : g.set;
 
 function item(g) {
@@ -638,7 +638,7 @@ function drawBest() {
 const reasons = new Map();
 function whyBox(t, ask_) {
   const box = el('div', { className: 'info whyThem' }), key = JSON.stringify([ask_, t.gearFrom, gearKey(t)]);
-  const fill = r => box.replaceChildren(...[el('b', { textContent: 'Why these champions' }), r.place && el('p', { className: 'soft', textContent: r.place }),
+  const fill = r => box.replaceChildren(...[el('b', { textContent: 'Why these champions' }), r.oldSync && el('p', { className: 'soft', textContent: 'Sync once, and teams also count champions that do something when they\'re killed or revived.' }), r.oldSync && syncButton(), r.place && el('p', { className: 'soft', textContent: r.place }),
     el('ul', {}, ...r.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('li', {}, tint(face(c), c), el('div', {}, ...[el('b', { textContent: c.name }), el('p', { textContent: m.why.join(' ') }),
       m.nextText && el('p', { className: 'next' }, el('span', { textContent: 'Why not someone else? ' }), m.nextText)].filter(Boolean)))))].filter(Boolean));
   if (reasons.has(key)) fill(reasons.get(key));
@@ -738,18 +738,20 @@ function readyBox(t) {
   if (!r) return false;
   const names = r.grow.map(byId).filter(Boolean).map(c => c.name), small = t.members.map(m => byId(m.championId)).filter(c => c && (c.rank < 6 || c.level < 60));
   const won = r.beaten && r.now !== 'NotYet';
-  const advice = r.now === 'Likely' ? '' : won ? 'This looks like a close fight here. The upgrades below would make it safer and faster.' : r.outOfReach ? `Even with all of this gear at +16${small.length ? ' and everyone at 6 stars, level 60' : ''}, it probably isn't enough.`
+  const paper = r.unsure && r.now === 'Maybe' && r.gearLevel == null && !r.outOfReach;
+  const advice = r.now === 'Likely' || paper ? '' : won ? 'This looks like a close fight here. The upgrades below would make it safer and faster.' : r.outOfReach ? `Even with all of this gear at +16${small.length ? ' and everyone at 6 stars, level 60' : ''}, it probably isn't enough.`
     : names.length ? `Gear alone won't be enough. Raise ${names.join(', ')} to 6 stars, level 60, and upgrade the gear to +${r.gearLevel}.` : `Upgrade all of this gear to +${r.gearLevel}, and it should be enough.`;
   return el('div', { className: 'info ready' },
     r.beaten && !won && el('p', { textContent: 'You have beaten this stage before.' }),
     el('b', { className: `verdict ${won ? 'Likely' : r.now}`, textContent: won ? 'You have beaten this stage' : { Likely: 'Looks strong enough', Maybe: 'Could go either way', NotYet: 'Not strong enough yet' }[r.now] ?? '' }),
+    r.unsure && el('p', { textContent: `${paper ? 'Strong enough on paper, but t' : 'T'}his boss has rules of its own that I can't fully count, so I won't promise a win until you've beaten this stage.` }),
     advice && el('p', { textContent: advice }),
     r.tryStage && el('button', { type: 'button', textContent: `Try ${r.tryName} first`, onclick: () => { stageAt = r.tryStage; save('stage', stageAt); drawStages(); scrollTo(0, 0); } }),
-    r.now !== 'Likely' && r.first.length > 0 && eventTip(),
-    r.now !== 'Likely' && r.first.length > 0 && el('h3', { textContent: 'Upgrade these first' }),
-    r.now !== 'Likely' && r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`, x.to.silver != null && el('small', { textContent: `About ${silver(x.to.silver)} silver` })))),
-    r.now !== 'Likely' && silverNote(r.first.map(x => x.to)),
-    el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count most passives or some boss rules." }));
+    r.now !== 'Likely' && !paper && r.first.length > 0 && eventTip(),
+    r.now !== 'Likely' && !paper && r.first.length > 0 && el('h3', { textContent: 'Upgrade these first' }),
+    r.now !== 'Likely' && !paper && r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`, x.to.silver != null && el('small', { textContent: `About ${silver(x.to.silver)} silver` })))),
+    r.now !== 'Likely' && !paper && silverNote(r.first.map(x => x.to)),
+    el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count most passives." }));
 }
 
 /** Old, or from before leaders were read. */
