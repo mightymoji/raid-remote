@@ -194,7 +194,7 @@ dialog .must { max-width: none; margin: 14px 0; }
 :is(.mins, .picks) label { position: relative; display: grid; gap: 5px; font-size: 13px; color: var(--soft); }
 :is(.mins input, .picks select) { width: 100%; color: var(--ink); }
 .picks { display: grid; grid-template-columns: 2fr 1.2fr 1fr; gap: 10px; }
-.picks label::after { content: ""; position: absolute; right: 16px; bottom: 20px; width: 7px; height: 7px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+:is(.picks, .pool) label::after { content: ""; position: absolute; right: 16px; bottom: 20px; width: 7px; height: 7px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
 #stages > h1 { margin-bottom: 16px; }
 .must .minStats { margin-top: 0; }
 .minStats summary { font-size: 14px; }
@@ -287,6 +287,10 @@ dialog .must { max-width: none; margin: 14px 0; }
 .whyThem .next span { font-weight: 600; }
 .picks.two { grid-template-columns: 1fr 1fr; }
 .chips .rare::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--rarity); }
+.pool { max-width: 460px; margin: 10px 0; }
+#champion .pool { margin-inline: auto; }
+.pool label { position: relative; display: grid; gap: 6px; font-size: 14px; color: var(--soft); }
+.pool select { width: 100%; color: var(--ink); }
 .mustPlay { margin: 14px 0 4px; }
 .mustPlay .chips { margin-top: 8px; }
 .turns { margin: 10px 0; padding: 0; list-style: none; counter-reset: turn; }

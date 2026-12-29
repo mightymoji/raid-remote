@@ -21,7 +21,7 @@ const statList = Object.keys(statNames);
 const showStat = (s, v) => count(v) + (s.startsWith('Crit') ? '%' : '');
 const toggle = (text, on, onclick) => { const b = el('button', { type: 'button', textContent: text, onclick }); b.setAttribute('aria-pressed', on); return b; };
 
-let choices = { keepGear: [], borrow: false, mustHave: {}, sendToRaid: false, instant: false, setTeam: false }, areas = [], teams = [], teamBuilds = [], dungeonTeams = [], favoriteTeams = [], pvpTeams = [];
+let choices = { keepGear: [], borrow: false, mustHave: {}, sendToRaid: false, instant: false, setTeam: false, borrowAll: true }, areas = [], teams = [], teamBuilds = [], dungeonTeams = [], favoriteTeams = [], pvpTeams = [];
 let champions = [], goals = [], status = null, stars = saved('stars', 0), syncing = false;
 
 // ---- Connection
@@ -373,9 +373,11 @@ async function drawStages() {
   $('stagePick').hidden = $('stageInfo').hidden = proven;
   $('proven').hidden = !proven;
   if (proven) {
-    for (const id of ['farmers', 'stageBest', 'bestFind', 'bestTeam']) $(id).hidden = true;
+    for (const id of ['stagePool', 'farmers', 'stageBest', 'bestFind', 'bestTeam']) $(id).hidden = true;
     return areas.length ? checkProven() : undefined;
   }
+  drawPools();
+  $('stagePool').hidden = !areas.length;
   const id = campaign ? farmAt : stageAt;
   if (stageView?.id !== id) { stageView = null; $('stageInfo').replaceChildren(); $('farmers').replaceChildren(); $('stageBest').hidden = true; }
   if (!id || !areas.length) return;
@@ -433,7 +435,7 @@ $('stageBest').onclick = async () => {
 // ---- Solo farmers: champions on this account that guides name for farming a stage alone
 
 const farmStates = { Ready: ['Likely', 'Ready now'], HaveGear: ['Likely', 'You have the gear'], Upgrade: ['Maybe', 'Upgrade first'], Missing: ['NotYet', 'Not enough yet'] };
-let farmGear = { worn: !!saved('farmGear', {}).worn }, proven = null;
+let farmGear = { worn: saved('farmGear', {}).worn ?? true }, proven = null;
 const farmPlans = new Map(), farmKey = f => JSON.stringify([status.syncedAt, f.farmer, farmGear.worn, choices.keepGear, choices.minStats, choices.ownMins]);
 
 /** Checks them one after another, for the switches as they are now. */
@@ -602,6 +604,7 @@ function drawBest() {
       quickNote(),
       favoriteNote(t),
       teamMins(t.members.map(m => m.build)),
+      poolFlag(t.members.map(m => m.build)),
       whyThisTeam(t, names),
       el('div', { className: 'members' }, ...t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('div', { className: 'member' }, crown(c, t.leaders?.[0]), card(c, () => openBuild(t.members.map(x => x.build), m.championId, t.name, { dungeon: id }, t.leaders?.[0])), sourceTag(m)))),
       el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, 'Favorite'), equippedButton(t), deleteButton(id, t.name)),
@@ -650,6 +653,7 @@ const pvpJobs = { Speed: ['Goes first', 'Speed above everything'], Support: ['Su
 let pvpDefense = saved('pvpDefense', false), pvpWish = saved('pvpWish', { enemyResistance: 200, enemyAccuracy: 200, champions: [] }), pvpBusy = false;
 function wishPvp(change) { pvpWish = { ...pvpWish, ...change }; save('pvpWish', pvpWish); drawPvp(); }
 function drawPvp() {
+  drawPools();
   const t = pvpTeams.find(x => x.defense === pvpDefense), ready = status.syncedAt && champions.length > 0;
   $('pvpSide').replaceChildren(...[[false, 'Attack'], [true, 'Defense']].map(([d, text]) => toggle(text, pvpDefense === d, () => { pvpDefense = d; save('pvpDefense', d); $('pvpError').textContent = ''; drawPvp(); })));
   $('pvpFind').hidden = !ready;
@@ -677,6 +681,7 @@ function pvpResult(t) {
     asked && el('p', { className: 'flag', textContent: 'You changed what you want. Find again to use it.' }),
     quickNote(),
     teamMins(t.members.map(m => m.build)),
+    poolFlag(t.members.map(m => m.build)),
     el('div', { className: 'members four' }, ...rows.map(([m, c]) => el('div', { className: 'member' }, crown(c, leader), card(c, () => openBuild(t.members.map(x => x.build), c.id, t.defense ? 'PvP defense' : 'PvP attack', place, leader)), el('span', { className: `tag ${m.build.gear.every(g => g.alreadyOn) ? 'Worn' : 'Preset'}`, textContent: pvpJobs[m.role][0] })))),
     el('p', { className: 'soft', textContent: 'Tap a champion for their gear, to send it to Raid, or to choose sets and stats.' }),
     el('div', { className: 'columns' },
@@ -809,7 +814,7 @@ function drawChampion() {
   $('keep').textContent = kept ? 'Gear kept' : 'Keep gear';
   $('keep').className = kept ? 'main' : '';
   $('keep').setAttribute('aria-pressed', kept);
-  $('borrow').checked = choices.borrow;
+  drawPools();
 
   const build = tab ? buildShown() : null;
   const shown = tab ? build : worn;
@@ -824,7 +829,8 @@ function drawChampion() {
   const result = alone() && solo?.stage === tabStage() ? solo : null;
   $('solo').replaceChildren(...!result ? [] : [el('div', { className: 'info' },
     el('p', {}, el('b', { textContent: 'Now: ' }), verdict(result.now), `. ${soloText(result.now)}`),
-    result.best && el('p', {}, el('b', { textContent: 'With this gear: ' }), verdict(result.best), `. ${soloText(result.best)}`),
+    result.best && (result.best.verdict === 'NotYet' && build?.gear.length && build.gear.every(g => g.alreadyOn) ? el('p', { textContent: "None of your gear gets closer without giving something up, so this is what's on now." })
+      : el('p', {}, el('b', { textContent: 'With this gear: ' }), verdict(result.best), `. ${soloText(result.best)}`)),
     result.now.bossRules?.length > 0 && el('p', { className: 'fine', textContent: `The boss has rules this can't count (${result.now.bossRules.join(', ')}), so it never says Likely here.` }),
     el('p', { className: 'fine', textContent: "An estimate with average luck. Most passives aren't counted." }))]);
 
@@ -847,7 +853,7 @@ function flagsOf(build) {
     status.syncedAt && new Date(build.gearFrom) < new Date(status.syncedAt) && 'Made before your last sync. Search again to update it.',
     !build.meetsMinimums && `Your gear can't reach ${wantedText(build) || 'the minimums'}${build.mustHave?.length ? ' together with the set you chose' : ''}. This is the closest.`,
     minFlag(build),
-    build.borrows && `Takes gear from ${lenders.join(', ')}, because this build is clearly better with it.`,
+    build.borrows && `Takes gear from ${lenders.join(', ')}. Without it this build would be worse.`,
   ].filter(Boolean).map(text => el('p', { className: 'flag', textContent: text }));
 }
 function swapList(build) {
@@ -1247,7 +1253,7 @@ function slipped(mine, build) {
 let trial = null;
 /** place: where the build is shown. done: called with the build after keeping one or going back. */
 function openTrial(c, place, build, stat, done) {
-  trial = { c, place, done, saved: build, base: build.suggested ?? build, shown: build, raised: { ...build.raised }, wanted: { ...build.raised }, anyone: false, choosing: !stat, busy: false, note: '', error: '', locked: locksOf(c, build) };
+  trial = { c, place, done, saved: build, base: build.suggested ?? build, shown: build, raised: { ...build.raised }, wanted: { ...build.raised }, anyone: pool() === 'anyone', choosing: !stat, busy: false, note: '', error: '', locked: locksOf(c, build) };
   const job = trial;
   job.must = mustBox(c, place, build => {
     // The suggestion itself has the set from now on, and what was asked for is looked for again from there.
@@ -1383,7 +1389,14 @@ const setsAsked = c => choices.mustHave?.[c.id] ?? [], setsKey = l => JSON.strin
 /** The least a champion should have: its own numbers, and for the other stats those for everybody. */
 const minsOf = c => ({ ...Object.fromEntries(Object.entries(choices.minStats ?? {}).filter(([s, v]) => v > 0 && (s !== 'Accuracy' || c.usesAccuracy))), ...choices.ownMins?.[c.id] });
 const minsKey = m => JSON.stringify(Object.entries(m ?? {}).sort()), minsText = m => statList.filter(s => m[s]).map(s => `${statNames[s]} ${showStat(s, m[s])}`).join(', ');
-const setsChanged = b => setsKey(b.setsAsked) !== setsKey(setsAsked(current)) || minsKey(b.minStats) !== minsKey(minsOf(current));
+const pool = () => choices.borrowAll ? 'anyone' : choices.borrow ? 'weaker' : 'free';
+/** Whether a build was found while other gear was allowed. Builds from before this was saved count as made with free gear. */
+const poolChanged = b => (b.pool ?? 'free') !== pool();
+const poolFlag = found => {
+  const old = found.filter(b => poolChanged(b) && b.gear.some(g => !g.alreadyOn));
+  return old.length > 0 && el('p', { className: 'flag', textContent: old.some(b => b.pool) ? 'You changed which gear to use. Find again to use it.' : 'Found before gear on other champions counted. Find again to include it.' });
+};
+const setsChanged = b => poolChanged(b) || setsKey(b.setsAsked) !== setsKey(setsAsked(current)) || minsKey(b.minStats) !== minsKey(minsOf(current));
 const shortOf = (c, b) => Object.entries(minsOf(c)).filter(([s, v]) => b.stats[s] + 0.01 < v);
 /** Says which of the player's minimums a build misses, and if a search could help. */
 function minFlag(b) {
@@ -1520,7 +1533,22 @@ $('keep').onclick = () => {
   const [{ id }, others] = [current, choices.keepGear.filter(id => id !== current.id)], keep = others.length === choices.keepGear.length;
   saveChoice({ keepGear: keep ? [...others, id] : others }, 'keepChampion', { champion: id, keep });
 };
-$('borrow').onchange = () => saveChoice({ borrow: $('borrow').checked }, 'saveChoices', { choices: { borrow: $('borrow').checked } });
+/** Whose gear searches may use, on every page that searches. */
+const poolNames = { anyone: 'From everyone, except Keep gear', weaker: 'Free gear, and from weaker champions with the same role', free: 'Only gear nobody wears' };
+function drawPools() {
+  for (const box of document.querySelectorAll('.pool')) box.replaceChildren(select('Gear to use', Object.entries(poolNames).map(([v, text]) => option(v, text, v === pool())), choosePool));
+}
+async function choosePool(v) {
+  const change = { borrow: v === 'weaker', borrowAll: v === 'anyone' };
+  if (!$('champion').hidden) return saveChoice(change, 'saveChoices', { choices: change });
+  choices = { ...choices, ...change };
+  try { choices = await ask('saveChoices', { choices: change }); } catch (e) { for (const id of ['stageError', 'pvpError', 'teamError']) $(id).textContent = e.message; }
+  drawPools();
+  stageView = null; // those were checked with other gear
+  if (!$('stages').hidden) drawStages();
+  if (!$('pvp').hidden) drawPvp();
+  if (team && !$('team').hidden) suggestGear();
+}
 
 /** Goals and dungeon builds are found on their own when you open their tab. Custom waits until you're done choosing. */
 let buildAt = 0;
@@ -1693,6 +1721,7 @@ $('teamDelete').onclick = async () => {
 };
 
 function drawTeam(changing = false) {
+  drawPools();
   const members = team.champions.map(byId).filter(Boolean);
   const without = id => ({ champions: team.champions.filter(x => x !== id), orders: Object.fromEntries(Object.entries(team.orders).map(([s, o]) => [s, o.filter(x => x !== id)])) });
   $('members').replaceChildren(...members.map(c => el('div', { className: 'member' }, card(c, () => openPage(`#/champion/${c.id}`)),
