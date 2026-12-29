@@ -267,7 +267,7 @@ function item(g) {
     el('span', { className: 'rarity', textContent: `${g.rank} stars, ${g.rarity}` }),
     main && el('strong', { textContent: main }), subs.length && el('span', { textContent: subs.join(', ') }),
     g.fromChampion && el('span', { className: 'flag', textContent: `${subs.length ? '. ' : ''}Worn by ${g.fromChampion}` }),
-    g.upgrade && el('span', { className: 'upgrade', textContent: `Upgrade to +${g.upgrade.level}: ${g.upgrade.main}` }))), g);
+    g.upgrade && el('span', { className: 'upgrade', textContent: `Upgrade to +${g.upgrade.level}: ${g.upgrade.main}${g.upgrade.silver != null ? `, about ${silver(g.upgrade.silver)} silver` : ''}` }))), g);
 }
 
 // ---- Picking a stage
@@ -309,8 +309,15 @@ function soloText(r) {
 let stageView = null, stageMode = saved('stageMode', 'team'), bestBusy = 0;
 async function drawStages() {
   $('stagePick').replaceChildren(stagePicker(drawStages));
-  $('stageMode').replaceChildren(...!areas.length ? [] : [['team', 'Best team'], ['solo', 'Farm it alone']].map(([m, text]) => toggle(text, stageMode === m, () => { stageMode = m; save('stageMode', m); drawStages(); })));
+  $('stageMode').replaceChildren(...!areas.length ? [] : [['team', 'Best team'], ['solo', 'Farm it alone'], ['proven', 'Solo farmers']].map(([m, text]) => toggle(text, stageMode === m, () => { stageMode = m; save('stageMode', m); drawStages(); })));
   $('stageError').textContent = '';
+  const proven = stageMode === 'proven';
+  $('stagePick').hidden = $('stageInfo').hidden = proven;
+  $('proven').hidden = !proven;
+  if (proven) {
+    for (const id of ['farmers', 'stageBest', 'bestFind', 'bestTeam']) $(id).hidden = true;
+    return areas.length ? checkProven() : undefined;
+  }
   const id = stageAt;
   if (stageView?.id !== id) { stageView = null; $('stageInfo').replaceChildren(); $('farmers').replaceChildren(); $('stageBest').hidden = true; }
   if (!id || !areas.length) return;
@@ -365,8 +372,71 @@ $('stageBest').onclick = async () => {
   if (stageView === view) showStage();
 };
 
+// ---- Solo farmers: champions on this account that guides name for farming a stage alone
+
+const farmStates = { Ready: ['Likely', 'Ready now'], HaveGear: ['Likely', 'You have the gear'], Upgrade: ['Maybe', 'Upgrade first'], Missing: ['NotYet', 'Not enough yet'] };
+let farmGear = saved('farmGear', { worn: false, kept: false }), proven = null;
+const farmPlans = new Map(), farmKey = f => JSON.stringify([status.syncedAt, f.farmer, farmGear.worn, farmGear.worn && farmGear.kept, farmGear.worn && farmGear.kept ? 0 : choices.keepGear]);
+
+/** Checks them one after another, for the switches as they are now. */
+async function checkProven() {
+  const mine = proven = { at: status.syncedAt, list: proven?.at === status.syncedAt ? proven.list : null, error: '' };
+  drawProven();
+  try {
+    mine.list ??= await ask('provenFarmers');
+    for (const f of mine.list) {
+      if (proven !== mine || stageMode !== 'proven' || $('stages').hidden) return;
+      drawProven();
+      const key = farmKey(f);
+      if (!farmPlans.has(key)) farmPlans.set(key, await ask('provenFarmer', { farmer: f.farmer, ...farmGear }));
+    }
+  } catch (e) { mine.error = e.message; }
+  if (proven === mine) drawProven();
+}
+function farmSwitch(name, text, disabled) {
+  const box = el('input', { type: 'checkbox', checked: farmGear[name] && !disabled, disabled, onchange: () => { farmGear = { ...farmGear, [name]: box.checked }; save('farmGear', farmGear); checkProven(); } });
+  return el('label', { className: 'switch' }, box, el('span', { textContent: text }));
+}
+/** What still has to happen, in one line. */
+function farmText(p, c) {
+  if (p.state === 'Ready') return 'What it wears now looks strong enough.';
+  if (p.state === 'HaveGear') return 'Put this build on and it looks strong enough.';
+  const short = p.targets.filter(t => t.best < t.need).map(t => `${statNames[t.stat]} ${count(t.best)} of ${count(t.need)}`);
+  const low = c.rank < 6 || c.level < 60;
+  if (p.state === 'Upgrade') return `Your gear can do it after you ${[p.grow && 'raise the champion to 6 stars, level 60', p.gearLevel > 0 && `upgrade this build to +${p.gearLevel}`].filter(Boolean).join(' and ')}.`;
+  return short.length ? `Your best gear for it gives ${short.join(', ')}.` : `Your gear reaches the guide's stats, but the fight still looks too hard${low ? ', even at 6 stars, level 60' : `. ${soloText(p.best)}`}.`;
+}
+function drawProven() {
+  const { list, error } = proven, plan = f => farmPlans.get(farmKey(f)), next = list?.find(f => !plan(f)), rank = f => plan(f) ? Object.keys(farmStates).indexOf(plan(f).state) : 9;
+  $('proven').replaceChildren(...[
+    el('p', { className: 'soft', textContent: 'Champions you own that a public guide names for farming a stage alone, and whether your gear is enough.' }),
+    el('div', { className: 'farmGear' }, farmSwitch('worn', 'Use gear other champions are wearing', false), farmSwitch('kept', 'Even from champions set to Keep gear', !farmGear.worn)),
+    quickNote(),
+    error && el('p', { className: 'error', textContent: error }),
+    !list && !error && el('p', { className: 'soft', textContent: 'Looking through your champions...' }),
+    next && !error && el('p', { className: 'soft', role: 'status', textContent: `Checking ${byId(next.champion)?.name ?? ''}...` }),
+    list && !list.length && el('div', { className: 'info' }, el('b', { textContent: 'None of them yet' }), el('p', { textContent: 'No champion on this account is on the list. Farm it alone can still show who comes closest in any stage.' })),
+    el('ul', { className: 'people' }, ...[...list ?? []].sort((a, b) => rank(a) - rank(b)).map(f => [f, byId(f.champion)]).filter(([, c]) => c).map(([f, c]) => {
+      const p = plan(f), [look, word] = p ? farmStates[p.state] : [];
+      return el('li', {}, tint(el('div', { className: 'info farmer' }, ...[
+        el('div', { className: 'farmHead' }, face(c), el('div', {}, el('h3', { textContent: c.name }), el('p', { className: 'soft', textContent: `${f.name} \u00b7 ${c.rank} stars, level ${c.level}` })), p && el('span', { className: `verdict ${look}`, textContent: word })),
+        p && el('p', { textContent: farmText(p, c) }),
+        Object.keys(f.targets).length > 0 && el('div', { className: 'stats farmStats' }, el('div', {}, ...['Guide asks', 'Now', 'With build'].flatMap((t, i) => i ? [el('small', { textContent: t })] : [el('span'), el('small', { textContent: t })])),
+          ...Object.entries(f.targets).map(([s, need]) => { const t = p?.targets.find(x => x.stat === s), cell = v => el('span', { className: v == null ? '' : v >= need ? 'up' : 'down', textContent: v == null ? '\u2013' : count(v) });
+            return el('div', {}, el('b', { textContent: statNames[s] }), el('span', { textContent: count(need) }), cell(t?.now), cell(t?.best)); })),
+        f.sets.length > 0 && el('p', { className: 'fine', textContent: `Sets the guide suggests: ${f.sets.join(', ')}. The build uses them only when your gear is better off with them.` }),
+        f.note && el('p', { className: 'fine', textContent: f.note }),
+        el('div', { className: 'farmFoot' }, el('a', { href: f.link, target: '_blank', rel: 'noopener noreferrer', textContent: `Guide: ${f.source}` }), p && el('button', { type: 'button', textContent: 'Show the build', onclick: () => openBuild([p.build], c.id, `Alone in ${f.name}`, {}) })),
+      ].filter(Boolean)), c));
+    })),
+    list?.length > 0 && el('p', { className: 'fine', textContent: "Stat targets are the guides' own minimums. Whether it's strong enough is this app's estimate, and most passives aren't counted. Try it once before you rely on it." }),
+  ].filter(Boolean));
+}
+
 // ---- Best team for a dungeon
 
+/** The app without the PC says that it looks a little less far. */
+const quickNote = () => noPc && el('p', { className: 'tip' }, el('b', { textContent: 'Quick search. ' }), "To stay fast on your phone, this app checks fewer gear combinations. The PC app's deep search can sometimes find a slightly better build.");
 /** Compares the gear itself, so it stays right when another dungeon's team changes. */
 function sourceTag(m) {
   if (m.source === 'Worn') return el('span', { className: 'tag Worn', textContent: 'Gear on' });
@@ -471,6 +541,7 @@ function drawBest() {
   $('bestTeam').replaceChildren(...[
     ...!t ? [el('p', { className: 'soft', textContent: 'Starts from the team you have selected in Raid for this dungeon. It only suggests better gear, or other champions, when that looks clearly stronger.' }), el('div', { className: 'teamBar' }, equippedButton({ stage: id }))] : [
       status.syncedAt && new Date(t.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
+      quickNote(),
       favoriteNote(t),
       whyThisTeam(t, names),
       el('div', { className: 'members' }, ...t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('div', { className: 'member' }, crown(c, t.leaders?.[0]), card(c, () => openBuild(t.members.map(x => x.build), m.championId, t.name, { dungeon: id }, t.leaders?.[0])), sourceTag(m)))),
@@ -499,6 +570,12 @@ function drawBest() {
 }
 
 /** Upgrading costs a lot of silver, and events reward it. Says when one is on, or worth waiting for. */
+const silver = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n >= 1000 ? `${count(Math.round(n / 1000))}k` : count(n);
+/** What a list of upgrades costs together. Nothing when a price is missing, as with builds from before prices were read. */
+function silverNote(upgrades) {
+  if (!upgrades.length || upgrades.some(x => x.silver == null)) return false;
+  return el('p', { className: 'silver' }, el('b', { textContent: `About ${silver(upgrades.reduce((a, x) => a + x.silver, 0))} silver` }), `${upgrades.length > 1 ? ' for all of these upgrades' : ' for this upgrade'}, with average luck. Failed tries can make it a lot more, or less.`);
+}
 function eventTip() {
   const e = (status.upgradeEvents ?? []).find(x => new Date(x.end) > new Date()), box = (title, text) => el('div', { className: 'info event' }, el('b', { textContent: title }), el('p', { textContent: text }));
   if (e && new Date(e.start) <= new Date()) return box('Upgrade now', `An event that rewards gear upgrades is on until ${when(e.end)}.`);
@@ -521,7 +598,8 @@ function readyBox(t) {
     r.tryStage && el('button', { type: 'button', textContent: `Try ${r.tryName} first`, onclick: () => { stageAt = r.tryStage; save('stage', stageAt); drawStages(); scrollTo(0, 0); } }),
     r.now !== 'Likely' && r.first.length > 0 && eventTip(),
     r.now !== 'Likely' && r.first.length > 0 && el('h3', { textContent: 'Upgrade these first' }),
-    r.now !== 'Likely' && r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`))),
+    r.now !== 'Likely' && r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`, x.to.silver != null && el('small', { textContent: `About ${silver(x.to.silver)} silver` })))),
+    r.now !== 'Likely' && silverNote(r.first.map(x => x.to)),
     el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count most passives or some boss rules." }));
 }
 
@@ -639,9 +717,9 @@ function swapList(build) {
   const swap = build.gear.filter(g => !g.alreadyOn), raise = build.gear.filter(g => g.alreadyOn && g.upgrade);
   return [el('h2', { textContent: swap.length ? `Put on ${swap.length} ${swap.length === 1 ? 'piece' : 'pieces'}` : 'Already wearing this build' }),
     el('ul', { className: 'swaps' }, ...swap.map(g => el('li', {}, item(g)))),
-    ...raise.length ? [el('h2', { textContent: `Upgrade ${raise.length} ${raise.length === 1 ? 'piece' : 'pieces'} you're wearing` }), eventTip(), el('ul', { className: 'swaps' }, ...raise.map(g => el('li', {}, item(g))))] : []];
+    ...raise.length ? [el('h2', { textContent: `Upgrade ${raise.length} ${raise.length === 1 ? 'piece' : 'pieces'} you're wearing` }), eventTip(), el('ul', { className: 'swaps' }, ...raise.map(g => el('li', {}, item(g))))] : [], silverNote(build.gear.map(g => g.upgrade).filter(Boolean))].filter(Boolean);
 }
-const searchNote = b => [`Checked ${count(b.combinations)} mixes${b.checkedEveryMix ? ', every useful one' : ' of the most promising gear'}.`, b.meetsMinimums && wantedText(b) && `Has at least ${wantedText(b)}.`, ...b.notes].filter(Boolean).join(' ');
+const searchNote = b => [`Checked ${count(b.combinations)} mixes${b.checkedEveryMix ? ', every useful one' : ' of the most promising gear'}${noPc && !b.checkedEveryMix ? ' with the quick search. The PC app looks deeper' : ''}.`, b.meetsMinimums && wantedText(b) && `Has at least ${wantedText(b)}.`, ...b.notes].filter(Boolean).join(' ');
 
 const drawBoard = (gear, isBuild) => $('board').replaceChildren(...boardOf(current, gear, isBuild, () => worn));
 

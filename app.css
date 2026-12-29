@@ -208,6 +208,17 @@ select { appearance: none; -webkit-appearance: none; padding-right: 34px; text-o
 .person .faces { display: flex; gap: 6px; margin-top: 8px; }
 .person.wideFaces { grid-template-columns: 1fr; padding: 14px; }
 
+.farmGear { display: grid; gap: 2px 28px; margin: 6px 0 16px; }
+.farmGear .switch { width: 100%; max-width: none; margin: 0; }
+.switch:has(input:disabled) { opacity: .45; cursor: default; }
+.farmHead { display: grid; grid-template-columns: 52px 1fr auto; gap: 14px; align-items: center; }
+.farmHead .face { width: 52px; border-radius: 6px; overflow: hidden; }
+.farmHead :is(h3, p) { margin: 0; }
+.farmHead :is(.stars, .gem) { display: none; }
+.stats.farmStats { margin: 12px 0; background: rgb(0 0 0 / .22); }
+.stats.farmStats :is(small, span) { text-align: right; }
+.farmFoot { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 14px; }
+.farmFoot a { color: var(--soft); padding: 10px 0; }
 .members { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; max-width: 760px; }
 .member { position: relative; }
 .member .off { position: absolute; z-index: 1; top: -8px; right: -8px; width: 34px; min-height: 34px; padding: 0; border-radius: 50%; font-size: 18px; box-shadow: 0 0 0 3px var(--ground); }
@@ -238,6 +249,9 @@ select { appearance: none; -webkit-appearance: none; padding-right: 34px; text-o
 .ready li:first-child { border-top: 0; }
 .ready li::before { content: counter(n); position: absolute; left: 2px; font-variant-numeric: tabular-nums; }
 .ready li b { color: var(--ink); }
+.ready li small { display: block; font-size: 13px; }
+.silver { margin: 14px 0 0; color: var(--soft); font-size: 14px; }
+.silver b { color: var(--ink); }
 .event { background: color-mix(in srgb, var(--gold) 8%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 22%, transparent); }
 .info .event, dialog .event { background: color-mix(in srgb, var(--gold) 8%, transparent); }
 .event p { margin: 4px 0 0; }
