@@ -712,7 +712,7 @@ function drawChampion() {
   $('statsTitle').hidden = $('stats').hidden = !stats;
   if (stats) { $('stats').className = stats.className; $('stats').replaceChildren(...stats.childNodes); }
   $('swaps').replaceChildren(...build ? [raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), damageBox(c, build), presetBox(c, build), ...swapList(build), sendNeedsPc(build)].filter(Boolean) : []);
-  $('sendSpot').replaceChildren(...[build && sendButton(c, build)].filter(Boolean));
+  $('sendSpot').replaceChildren(...[build && sendButton(c, build, null, () => sendShown(c, build))].filter(Boolean));
   $('skills').replaceChildren(...tab ? [] : [el('h2', { textContent: 'Skills' }), el('div', { className: 'info' }, ...current.skills.map(k => el('div', { className: 'skill' },
     el('b', { textContent: k.cooldown ? `${k.name} (${k.cooldown}-turn cooldown)` : k.name }), k.text)),
     ...(current.auras ?? []).map(a => el('div', { className: 'skill' }, el('b', { textContent: 'Aura, when leading' }), a)))]);
@@ -860,7 +860,7 @@ const pcButton = text => el('div', { className: 'needsPc' }, el('button', { type
   el('p', { className: 'soft', textContent: 'Needs your PC. Use the app from your PC on home Wi-Fi for this.' }));
 const swapsAny = build => build.gear.some(g => !g.alreadyOn);
 /** Top right, so there's no need to scroll for it. */
-const sendButton = (c, build, place) => !noPc && swapsAny(build) && el('button', { type: 'button', className: 'main', textContent: 'Send to Raid', onclick: () => openSend(c, build, presetFor(build, place).name) });
+const sendButton = (c, build, place, send = () => openSend(c, build, presetFor(build, place).name)) => !noPc && swapsAny(build) && el('button', { type: 'button', className: 'main', textContent: 'Send to Raid', onclick: send });
 const sendNeedsPc = build => noPc && swapsAny(build) && pcButton('Send to Raid');
 function openSend(c, build, preset) {
   sending = { c, build, preset, state: 'ask' };
@@ -1134,6 +1134,7 @@ function drawTrial() {
     !busy && trial.met === false && el('p', { className: 'info', textContent: trial.outlook.text }),
     busy ? el('p', { textContent: `Looking for gear with more ${statNames[stat]}...` }) : changed && el('div', { className: 'info trade' },
       el('p', {}, el('b', { className: 'up', textContent: 'You gain: ' }), list(true) || 'nothing'), el('p', {}, el('b', { className: 'down', textContent: 'You give up: ' }), list(false) || 'nothing')),
+    !busy && !noPc && changed && swapsAny(shown) && el('button', { type: 'button', className: 'wide', textContent: 'Keep and send to Raid', onclick: sendTrial }),
     !busy && note && el('p', { className: 'flag', textContent: note }), error && el('p', { className: 'error', textContent: error }),
     el('button', { type: 'button', className: 'wide', textContent: 'Choose other stats', disabled: busy, onclick: () => { trial.choosing = true; trial.wanted = { ...trial.wanted, ...trial.met === undefined && trial.raised }; $('tryDialog').scrollTop = 0; drawTrial(); } }),
     statsTable(base.stats, shown.stats, busy ? () => {} : raise, ['Suggested', 'Yours'], trial.locked),
@@ -1146,10 +1147,20 @@ function drawTrial() {
 }
 async function endTrial(type) {
   const job = trial;
-  try { job.done(await ask(type, { champion: job.c.id, place: job.place })); $('tryDialog').close(); } catch (e) { job.error = e.message; drawTrial(); }
+  try { const build = await ask(type, { champion: job.c.id, place: job.place }); job.done(build); $('tryDialog').close(); return build; } catch (e) { job.error = e.message; drawTrial(); }
 }
+/** The version on screen goes to Raid, and is kept first. */
+async function sendTrial() {
+  const { c, place, shown, saved } = trial, build = shown === saved ? shown : await endTrial('keepRaised');
+  if (!build) return;
+  $('tryDialog').close();
+  openSend(c, build, presetFor(build, place).name);
+}
+const unkept = () => trial.shown !== trial.saved && trial.shown !== trial.base && trial.met !== false;
+// Closing with Esc or a phone's back button isn't a no: the version found stays. "Back to suggested" is.
+$('tryDialog').addEventListener('cancel', e => { if (trial.busy) e.preventDefault(); else if (unkept()) { e.preventDefault(); endTrial('keepRaised'); } });
 $('tryYes').onclick = () => { if (trial.choosing) findWanted(); else endTrial('keepRaised'); };
-$('tryNo').onclick = () => { if (trial.saved.suggested && !trial.choosing) endTrial('backToSuggested'); else $('tryDialog').close(); };
+$('tryNo').onclick = () => { if (trial.choosing && unkept()) endTrial('keepRaised'); else if (trial.saved.suggested && !trial.choosing) endTrial('backToSuggested'); else $('tryDialog').close(); };
 /** Shown on a build you changed. */
 function yourVersion(c, place, build, done) {
   const error = el('p', { className: 'error' });
@@ -1175,9 +1186,20 @@ function statsTable(now, after = null, raise = null, titles = ['Now', 'Build'], 
 const limits = { Health: [100000, 500], Attack: [8000, 25], Defense: [8000, 25], Speed: [400, 1], CritRate: [100, 1], CritDamage: [400, 1], Resistance: [800, 5], Accuracy: [800, 5] };
 const aims = { Damage: { damage: 1 }, Survival: { survival: 1 }, Both: { damage: 0.5, survival: 0.5 }, Speed: { weights: { Speed: 10 } } };
 let custom = { aim: 'Both', mins: {} };
-function loadCustom() {
+const customKey = x => JSON.stringify([x.aim, Object.entries(x.mins).sort()]);
+function savedCustom() {
   const g = goals.find(x => x.name === 'Custom' && x.champion === current.id);
-  custom = { aim: !g ? 'Both' : g.weights?.Speed >= 10 ? 'Speed' : g.damage && g.survival ? 'Both' : g.damage ? 'Damage' : 'Survival', mins: { ...g?.minimums } };
+  return { aim: !g ? 'Both' : g.weights?.Speed >= 10 ? 'Speed' : g.damage && g.survival ? 'Both' : g.damage ? 'Damage' : 'Survival', mins: { ...g?.minimums } };
+}
+const loadCustom = () => { custom = savedCustom(); };
+/** Send on the champion page. Stats chosen since the last search count: it looks for those first. */
+async function sendShown(c, build) {
+  if (tab === '#custom' && customKey(custom) !== customKey(savedCustom())) {
+    if (busy) return;
+    await findBuild();
+    if (current !== c || $('findError').textContent || !(build = buildShown())) return;
+  }
+  openSend(c, build, presetFor(build).name);
 }
 
 /** A slider and a box per stat, for the lowest the player wants. now: what the build has, shown as a hint. */
