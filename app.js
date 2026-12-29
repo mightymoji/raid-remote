@@ -387,18 +387,33 @@ function starButton(stage, name, on, label = '') {
   b.setAttribute('aria-label', `Favorite team for ${name}`);
   return b;
 }
-/** Asks once more on the button itself, so one wrong tap deletes nothing. */
-function deleteButton(stage, name) {
-  const b = el('button', { type: 'button', textContent: 'Delete', onclick: () => {
-    if (!b.dataset.sure) {
+/** Asks once more on the button itself, so one wrong tap loses nothing. */
+function sureButton(label, question, work) {
+  const b = el('button', { type: 'button', textContent: label, onclick: () => {
+    if (question && !b.dataset.sure) {
       b.dataset.sure = '1';
-      b.textContent = 'Really?';
+      b.textContent = question;
       b.classList.add('sure');
-      setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete'; b.classList.remove('sure'); }, 4000);
+      setTimeout(() => { delete b.dataset.sure; b.textContent = label; b.classList.remove('sure'); }, 4000);
       return;
     }
-    teamAction(async () => { dungeonTeams = await ask('deleteDungeonTeam', { stage }); favoriteTeams = favoriteTeams.filter(t => t.stage !== stage); });
+    teamAction(work);
   } });
+  return b;
+}
+/** The team shown, in the gear its champions wear, becomes the favorite. */
+function equippedButton(t) {
+  const favorite = favoriteOf(t.stage), b = sureButton('Favorite equipped', favorite && 'Replace favorite?', async () => {
+    const worn = await ask('favoriteEquipped', { stage: t.stage });
+    dungeonTeams = [...dungeonTeams.filter(x => x.stage !== t.stage), worn];
+    favoriteTeams = await ask('favoriteTeams');
+    [equippedAt, keptFavorite] = [t.stage, 0];
+  });
+  b.title = 'Makes this team your favorite, in the gear these champions had on at your last sync';
+  return b;
+}
+function deleteButton(stage, name) {
+  const b = sureButton('Delete', 'Really?', async () => { dungeonTeams = await ask('deleteDungeonTeam', { stage }); favoriteTeams = favoriteTeams.filter(t => t.stage !== stage); });
   b.setAttribute('aria-label', `Delete the team for ${name}`);
   return b;
 }
@@ -407,12 +422,13 @@ async function teamAction(work) {
   try { await work(); } catch (e) { $('stageError').textContent = e.message; $('stageError').scrollIntoView({ block: 'center' }); }
   if (stageView) drawBest();
 }
+let equippedAt = 0; // the stage whose favorite was just made from equipped gear
 let keptFavorite = 0; // the stage where the last search found nothing stronger than the favorite
 /** How the team shown compares to the favorite, and the way back to it. */
 function favoriteNote(t) {
   const favorite = favoriteOf(t.stage);
   if (!favorite) return null;
-  if (gearKey(favorite) === gearKey(t)) return el('p', { className: 'soft', textContent: keptFavorite === t.stage ? 'Nothing clearly stronger found, so your favorite stays.' : 'Your favorite. It stays, unless a search finds a team that looks clearly stronger.' });
+  if (gearKey(favorite) === gearKey(t)) return el('p', { className: 'soft', textContent: equippedAt === t.stage ? 'Your favorite is now this team in the gear it had on at your last sync. Changed gear since then? Sync, then tap Favorite equipped again.' : keptFavorite === t.stage ? 'Nothing clearly stronger found, so your favorite stays.' : 'Your favorite. It stays, unless a search finds a team that looks clearly stronger.' });
   if (t.favoriteGone) return el('p', { className: 'flag', textContent: "Your favorite can't be used any more, because a champion or some of its gear is gone. This is a new suggestion." });
   const much = t.overFavorite >= 1 ? 'more than twice as strong as' : `about ${Math.round(t.overFavorite * 100)}% stronger than`;
   return el('div', { className: 'info' }, el('b', { textContent: t.overFavorite ? `Looks ${much} your favorite` : 'Not your favorite team' }),
@@ -433,7 +449,7 @@ function drawBest() {
   $('bestTeam').replaceChildren(...[
     ...!t ? [el('p', { className: 'soft', textContent: "Picks from every champion you own by what this boss needs, then finds their gear. It keeps gear that's already good enough." })] : [
       status.syncedAt && new Date(t.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
-      el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, starred ? 'Favorite' : 'Make favorite'), deleteButton(id, t.name)),
+      el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, starred ? 'Favorite' : 'Make favorite'), equippedButton(t), deleteButton(id, t.name)),
       favoriteNote(t),
       el('div', { className: 'members' }, ...t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('div', { className: 'member' }, crown(c, t.leaders?.[0]), card(c, () => openBuild(t.members.map(x => x.build), m.championId, t.name, { dungeon: id }, t.leaders?.[0])), sourceTag(m)))),
       el('p', { className: 'soft', textContent: 'Tap a champion to see their gear, or to choose the stats you want for them.' }),
@@ -496,7 +512,7 @@ async function findBest() {
   $('stageError').textContent = '';
   drawBest();
   let problem = '';
-  try { const t = await ask('bestTeam', { stage: id }); dungeonTeams = [...dungeonTeams.filter(x => x.stage !== id), t]; keptFavorite = favoriteOf(id) && gearKey(favoriteOf(id)) === gearKey(t) ? id : 0; } catch (e) { problem = e.message; }
+  try { const t = await ask('bestTeam', { stage: id }); dungeonTeams = [...dungeonTeams.filter(x => x.stage !== id), t]; equippedAt = 0; keptFavorite = favoriteOf(id) && gearKey(favoriteOf(id)) === gearKey(t) ? id : 0; } catch (e) { problem = e.message; }
   bestBusy = 0;
   if (stageView) drawBest();
   if (stageAt === id) $('stageError').textContent = problem;
