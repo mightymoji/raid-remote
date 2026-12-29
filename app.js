@@ -136,8 +136,17 @@ function takeCode() {
 takeCode();
 addEventListener('hashchange', takeCode);
 
-if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('install').hidden = true;
-else if (/Android/.test(navigator.userAgent)) { $('install').hidden = true; $('installAndroid').hidden = false; }
+/** Steps for this phone, unless the app is already opened from the Home Screen. */
+{
+  const ua = navigator.userAgent, apple = /iPhone/.test(ua) ? 'iphone' : /iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1) ? 'ipad' : '';
+  const kind = apple || (/Android/.test(ua) ? (/SamsungBrowser|SM-/.test(ua) || picked === 'Samsung Galaxy' ? 'galaxy' : 'android') : '');
+  const open = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  for (const box of document.querySelectorAll('.addHome')) {
+    box.hidden = !kind || open;
+    drawHomeSteps(box.querySelector('.homeList'), kind, noPc ? 'go' : 'pc');
+  }
+  $('homeFirst').textContent = apple ? 'You can do this now, before you connect. The Home Screen app needs its own code.' : 'Connect first, then do this.';
+}
 $('pairForm').onsubmit = async e => {
   e.preventDefault();
   $('pairError').textContent = '';

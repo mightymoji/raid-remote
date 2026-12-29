@@ -23,14 +23,13 @@
 <main id="pair" hidden>
   <h1>Connect to your PC</h1>
   <p id="pairHow">Type the 6-digit pairing code shown on your PC.</p>
-  <p id="installAndroid" class="tip" hidden>Want it on your Home screen? Connect first. Then, in Chrome, tap the three dots at the top right and choose Add to Home screen.</p>
-  <p id="install" class="tip">Adding this to your Home Screen? Do that first: tap Share, then Add to Home Screen. Open it from there and type the code, because the Home Screen app connects separately.</p>
   <form id="pairForm">
     <label for="code">Pairing code</label>
     <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
     <button class="main">Connect</button>
     <p id="pairError" class="error" role="alert"></p>
   </form>
+  <div class="addHome" hidden><h2>Add it to your Home Screen</h2><p id="homeFirst" class="soft"></p><ol class="homeList"></ol></div>
 </main>
 
 <main id="bring" hidden>
@@ -50,7 +49,7 @@
   </ol>
   <label for="bringFile">Open a file from the PC's app</label>
   <input id="bringFile" type="file">
-  <p class="tip">On iPhone and iPad, first add this page to your Home Screen (Share, then Add to Home Screen), open it from there, and use the file. The Home Screen app keeps its own data.</p>
+  <div class="addHome" hidden><h2>Add it to your Home Screen</h2><ol class="homeList"></ol></div>
 </main>
 
 <main id="list" hidden>
@@ -211,6 +210,7 @@
   <label class="switch"><input id="optInstant" type="checkbox"> <span><b>Instant gear</b><br>Shows all the gear at once. Needs Send to Raid</span></label>
   <label class="switch"><input id="optTeam" type="checkbox"> <span><b>Instant team</b><br>Puts a whole team on Raid's team screen in one tap</span></label>
   <p class="flag risk">These can get your account banned: Plarium's rules don't allow using the game by other means than normal play. The two Instant ones are the riskiest, because they run our own code inside the game, and a game update can make them fail or crash Raid.</p>
+  <div class="addHome" hidden><h3>Add it to your Home Screen</h3><ol class="homeList"></ol></div>
   <div id="takeAlong" hidden>
     <h3>Use it without the PC</h3>
     <p>A second app that finds builds anywhere, on a copy of your scanned account. The copy stays on your phone.</p>
@@ -240,6 +240,7 @@
   </div>
 </dialog>
 
+<script src="home.js"></script>
 <script src="app.js"></script>
 <script type="module" src="phone.js"></script>
 </body>

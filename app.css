@@ -274,3 +274,6 @@ body::before { content: ""; position: fixed; z-index: 2; inset: 0 0 auto; height
   #ranks button { flex: none; padding-inline: 12px; }
 }
 @media (min-width: 960px) { .tools { margin: 0 -32px 6px; padding: 10px 32px; } }
+.homeList { margin: 0; padding-left: 22px; }
+.homeList li { padding: 4px 0; }
+.addHome { margin-top: 20px; }
