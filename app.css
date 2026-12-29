@@ -41,6 +41,12 @@ b, strong { font-weight: 600; }
 .tip, .info, #setup:not(:empty) { padding: 16px; }
 .info { margin-top: 14px; }
 .info > :first-child { margin-top: 0; }
+.vaulted { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.vaulted li { display: flex; align-items: center; gap: 12px; }
+.vaulted li > .face { width: 48px; flex: none; }
+.vaulted li > div { flex: 1; min-width: 0; }
+.vaulted li > div > * { display: block; }
+.vaulted li > button { width: auto; flex: none; margin: 0; }
 .info > :last-child { margin-bottom: 0; }
 .info > b { font-size: 15px; }
 .info > button { margin-top: 6px; }

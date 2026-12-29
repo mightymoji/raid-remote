@@ -21,7 +21,7 @@ const statList = Object.keys(statNames);
 const showStat = (s, v) => count(v) + (s.startsWith('Crit') ? '%' : '');
 const toggle = (text, on, onclick) => { const b = el('button', { type: 'button', textContent: text, onclick }); b.setAttribute('aria-pressed', on); return b; };
 
-let choices = { keepGear: [], borrow: false, mustHave: {}, sendToRaid: false, instant: false, setTeam: false, borrowAll: true }, areas = [], teams = [], teamBuilds = [], dungeonTeams = [], favoriteTeams = [], pvpTeams = [];
+let choices = { keepGear: [], borrow: false, mustHave: {}, sendToRaid: false, instant: false, setTeam: false, borrowAll: true }, areas = [], teams = [], teamBuilds = [], dungeonTeams = [], favoriteTeams = [], pvpTeams = [], vaultNotes = [];
 let champions = [], goals = [], status = null, stars = saved('stars', 0), syncing = false;
 
 // ---- Connection
@@ -108,6 +108,7 @@ async function load() {
   dungeonTeams = await ask('dungeonTeams');
   favoriteTeams = await ask('favoriteTeams');
   pvpTeams = await ask('pvpTeams');
+  vaultNotes = status.champions ? await ask('vaultNotes').catch(() => []) : [];
   areas = await ask('stages').catch(() => []); // none before the first sync
   route();
 }
@@ -208,6 +209,7 @@ function drawList() {
     b.setAttribute('aria-pressed', stars === n);
     return b;
   }));
+  drawVault();
   const found = matching();
   $('champions').replaceChildren(...found.map(c => el('li', {}, card(c, () => openPage(`#/champion/${c.id}`)))));
   const parts = [filter.sort && `${sortNames[filter.sort]} first`, ...Object.entries(filter.mins).map(([k, v]) => `${sortNames[k]} ${count(v)}+`), rarities.filter(x => filter.rarity.includes(x)).join(' or '), ...filter.effects].filter(Boolean);
@@ -218,6 +220,28 @@ function drawList() {
   $('empty').textContent = champions.length ? 'No champions match.' : 'No account data yet. Tap Sync, or use the button on the PC.';
 }
 $('search').oninput = drawList;
+
+/** Champions in Raid's Reserve Vault that are used here, or are worth using. Raid takes all their gear off there. */
+function drawVault() {
+  const box = $('vaultNote'), n = vaultNotes.length, some = vaultNotes.slice(0, 4);
+  box.hidden = !n && !(champions.length && status.vaultsKnown === false);
+  if (box.hidden) return;
+  if (!n) return box.replaceChildren(el('p', { textContent: 'Sync once, and the app tells you when a champion you use sits in your Reserve Vault.' }), syncButton());
+  box.replaceChildren(...[el('b', { textContent: n === 1 ? `${vaultNotes[0].name} is in your Reserve Vault` : `${n} champions are in your Reserve Vault but probably shouldn't be` }),
+    el('p', { textContent: "Raid takes all gear off champions in there. To use them, open Champion Vaults in Raid, tap them and press To Collection, then sync." }),
+    el('ul', { className: 'vaulted' }, ...some.map(v => el('li', {}, ...[byId(v.championId) && tint(face(byId(v.championId)), byId(v.championId)), el('div', {}, el('b', { textContent: v.name }), el('span', { className: 'soft', textContent: v.why })),
+      el('button', { type: 'button', textContent: 'Leave there', ariaLabel: `Leave ${v.name} in reserve`, onclick: () => leaveInVault([v.championId]) })].filter(Boolean)))),
+    n > some.length && el('button', { type: 'button', textContent: `Leave all ${n} there`, onclick: () => leaveInVault(vaultNotes.map(v => v.championId)) })].filter(Boolean));
+}
+async function leaveInVault(ids) {
+  try { choices = await ask('saveChoices', { choices: { fineInReserve: [...new Set([...choices.fineInReserve ?? [], ...ids])] } }); vaultNotes = await ask('vaultNotes'); drawVault(); }
+  catch (e) { $('vaultNote').append(el('p', { className: 'error', textContent: e.message })); }
+}
+/** What to know before giving somebody in a vault new gear. */
+const vaultFlag = list => {
+  const there = list.filter(c => c?.vault), named = v => there.filter(c => c.vault === v).map(c => c.name).join(', ');
+  return there.length ? el('p', { className: 'flag', textContent: `${['Master', 'Reserve'].filter(named).map(v => `In your ${v} Vault: ${named(v)}.`).join(' ')} Raid only changes gear of champions in your collection, so move ${there.length === 1 ? 'this one' : 'them'} there first.${named('Reserve') ? ' In the Reserve Vault all gear comes off.' : ''}` }) : null;
+};
 
 const card = (c, onclick) => tint(el('button', { type: 'button', className: 'card', onclick }, face(c, filter.sort), el('b', { textContent: c.name })), c);
 
@@ -646,6 +670,7 @@ function drawBest() {
       favoriteNote(t),
       teamMins(t.members.map(m => m.build)),
       poolFlag(t.members.map(m => m.build)),
+      vaultFlag(t.members.map(m => byId(m.championId))),
       whyThisTeam(t, names),
       el('div', { className: 'members' }, ...t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('div', { className: 'member' }, crown(c, t.leaders?.[0]), card(c, () => openBuild(t.members.map(x => x.build), m.championId, t.name, { dungeon: id }, t.leaders?.[0])), sourceTag(m)))),
       el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, 'Favorite'), equippedButton(t), deleteButton(id, t.name)),
@@ -871,7 +896,7 @@ function drawChampion() {
   $('find').textContent = busy ? `Searching: ${busy}...` : !tab ? 'Find all builds' : tab === '#farm' ? 'Find the fastest build' : tab === '#stage' ? (stageKind === 'solo' ? 'Check solo farming' : 'Find dungeon build')
     : build ? 'Search again' : `Find ${special[tab] ?? tab} build`;
 
-  $('flags').replaceChildren(...build ? [...flagsOf(build), pickedFrom(build.tested || build.combinations)].filter(Boolean) : []);
+  $('flags').replaceChildren(...[vaultFlag([current]), ...build ? [...flagsOf(build), pickedFrom(build.tested || build.combinations)] : []].filter(Boolean));
   const result = alone() && solo?.stage === tabStage() ? solo : null;
   $('solo').replaceChildren(...!result ? [] : [el('div', { className: 'info' },
     el('p', {}, el('b', { textContent: 'Now: ' }), verdict(result.now), `. ${soloText(result.now)}`),
@@ -2031,6 +2056,7 @@ function drawTeam(changing = false) {
       el('p', {}, el('b', { textContent: byId(l.championId)?.name ?? '?' }), ` ${l.areas.length === allPlaces ? 'everywhere' : `in ${l.areas.join(', ')}`}. Aura: ${l.aura}`)) : [el('p', { textContent: 'Nobody on this team has an aura, so anyone can lead.' })],
       result.leaders.length > 0 && el('p', { className: 'fine', textContent: "The stats below don't include the aura." })),
     status.syncedAt && new Date(result.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Search again to update it.' }),
+    vaultFlag(members),
     teamMins(result.builds),
     ...result.orders.map(o => el('p', {}, el('b', { textContent: `${statNames[o.stat]}: ` }), o.champions.map((id, i) => `${byId(id)?.name ?? '?'} ${showStat(o.stat, o.values[i])}`).join(', then '), ' ',
       el('span', { className: `verdict ${o.met ? 'Likely' : 'NotYet'}`, textContent: o.met ? 'In order' : "Your gear can't reach this order" }))),
