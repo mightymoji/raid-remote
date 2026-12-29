@@ -875,7 +875,14 @@ function openInRaid(x) {
   $('sendDialog').showModal();
   if (choices.sendToRaid) send();
 }
+/** Checks these in Raid's Sell mode. Always asks first, and never presses Sell. */
+function openSell(list) {
+  sending = { sell: list, state: 'ask' };
+  drawSend();
+  $('sendDialog').showModal();
+}
 function drawSend(status) {
+  if (sending.sell) return drawSell(status);
   const { c, piece, state } = sending, off = !choices.sendToRaid, say = (...lines) => $('sendBody').replaceChildren(...lines.map(textContent => el('p', { textContent })));
   $('sendTitle').textContent = piece ? 'Open in Raid' : 'Send to Raid';
   if (state === 'ask') say(piece ? 'Your PC taps through Raid and opens this piece, where its Equip and Upgrade buttons are. It never presses those, and never sells.' : `Your PC taps through Raid and puts this gear on ${c.name} in the Fitting Room, as a preview. It never saves, equips or sells. You decide that in Raid.`,
@@ -892,15 +899,32 @@ function drawSend(status) {
   $('sendYes').textContent = state === 'ask' ? off ? (piece ? 'Turn on and open' : 'Turn on and send') : 'Send' : state === 'busy' ? 'Stop' : 'Try again';
   $('sendOff').hidden = off || state === 'busy';
 }
+function drawSell(status) {
+  const { sell, state } = sending, off = !choices.sendToRaid, worth = sell.reduce((a, x) => a + (x.silver ?? 0), 0);
+  $('sendTitle').textContent = 'Select in Raid';
+  $('sendBody').replaceChildren(...(state === 'ask' ? [`Your PC opens Sell in Raid and checks ${sell.length === 1 ? 'this piece' : `these ${pieces(sell.length)}`}${worth ? `, worth about ${silver(worth)} silver` : ''}. Pieces you chose to keep are left out.${sell.length > 100 ? ' It does up to 100 at a time: sell those, then press the button again for the rest.' : ''}`,
+    "It never presses Sell. You look them over in Raid, tap any you want to keep, and press Sell yourself. Selling can't be undone.",
+    ...off ? ["Plarium's rules don't allow using the game by other means than normal play, and Plarium decides what counts. This could get your account banned, so only turn it on if you accept that."] : [],
+    'Open the Champions screen in Raid on the PC first, and leave the mouse alone while it works. Moving the mouse stops it.']
+    : [status?.text ?? 'Starting', ...status?.skipped ?? [], ...state === 'done' ? ['After selling, sync so this page is up to date.'] : []]).map(textContent => el('p', { textContent })));
+  $('instantRow').hidden = $('instantNote').hidden = true;
+  $('sendBar').hidden = state !== 'busy';
+  if (status?.steps) { $('sendBar').max = status.steps; $('sendBar').value = status.step; } else $('sendBar').removeAttribute('value');
+  $('sendNo').hidden = state === 'busy';
+  $('sendNo').textContent = state === 'ask' ? 'Cancel' : 'Close';
+  $('sendYes').hidden = state === 'done';
+  $('sendYes').textContent = state === 'ask' ? off ? 'Turn on and select' : 'Select them' : state === 'busy' ? 'Stop' : 'Try again';
+  $('sendOff').hidden = off || state === 'busy';
+}
 async function send() {
   const job = sending;
   job.state = 'busy';
   drawSend();
   let status;
   try {
-    const instant = job.piece ? choices.instant : $('instant').checked;
+    const instant = job.piece || job.sell ? choices.instant : $('instant').checked;
     if (!choices.sendToRaid || choices.instant !== instant) choices = await ask('saveChoices', { choices: { sendToRaid: true, instant } });
-    status = job.piece ? await ask('showPiece', { gear: job.piece.gear.gearId }) : await ask('sendGear', { champion: job.c.id, gear: job.build.gear.map(g => g.gearId) });
+    status = job.sell ? await ask('selectToSell', { gear: job.sell.map(x => x.gear.gearId) }) : job.piece ? await ask('showPiece', { gear: job.piece.gear.gearId }) : await ask('sendGear', { champion: job.c.id, gear: job.build.gear.map(g => g.gearId) });
     while (status.running) {
       if (sending === job) drawSend(status);
       await new Promise(r => setTimeout(r, 400));
@@ -1024,10 +1048,21 @@ function gaugeBox(ids, builds, first = '') {
   return box;
 }
 
+/** Substats to look for on a piece, filled in once they're known. */
+function substats(g) {
+  const box = el('div', { className: 'subs' });
+  const row = (name, list) => list.length > 0 && el('div', {}, el('span', { textContent: name }), el('ul', {}, ...list.map(x => el('li', { className: x.has ? 'has' : '', ariaLabel: x.has ? `${x.name}, on this piece` : x.name, textContent: x.name }))));
+  ask('substats', { gear: g.gearId }).then(({ advice }) => {
+    if (!advice) return;
+    box.replaceChildren(...[el('h3', { textContent: `Substats for ${advice.for}` }), row('Recommended', advice.best), row('Acceptable', advice.fine), el('p', { className: 'soft', textContent: 'Checked ones are on this piece already.' })].filter(Boolean));
+  }).catch(() => {});
+  return box;
+}
+
 function openPiece(g, isBuild, wearing) {
   const now = wearing?.gear.find(x => x.slot === g.slot);
   const swap = isBuild && !g.alreadyOn;
-  $('piece').replaceChildren(el('h2', { textContent: swap ? 'Put on' : 'Wearing now' }), item(g),
+  $('piece').replaceChildren(el('h2', { textContent: swap ? 'Put on' : 'Wearing now' }), item(g), substats(g),
     ...swap ? [el('h2', { textContent: 'Wearing now' }), now ? item(now) : el('p', { textContent: `Nothing in the ${g.slot.toLowerCase()} slot.` })] : []);
   $('pieceDialog').showModal();
 }
@@ -1318,7 +1353,8 @@ function drawCleanup() {
   $('gearPlan').replaceChildren(...[
     list.length > 0 && el('p', { className: 'cleanSum' }, el('b', { textContent: pieces(list.length) }), worth > 0 && ` ${selling ? 'worth' : 'to try, for'} about ${silver(worth)} silver`),
     el('p', { className: 'soft', textContent: !all.length ? selling ? 'Nothing to sell right now. Your spare gear is worth keeping.' : 'Nothing worth rolling right now.'
-      : selling ? 'Tap a piece to see why. You sell in Raid yourself.' : 'Best first. Upgrade one to +8 in Raid, then sync to see if it was worth it.' }),
+      : selling ? 'Tap a piece to see why, or to keep it. You press Sell in Raid yourself.' : 'Best first. Upgrade one to +8 in Raid, then sync to see if it was worth it.' }),
+    selling && list.length > 0 && (noPc ? pcButton('Select these in Raid') : el('button', { type: 'button', className: 'wide main', textContent: `Select ${list.length === 1 ? 'it' : `these ${list.length}`} in Raid`, onclick: () => openSell(list) })),
     !selling && roll.length > 0 && eventTip(),
     !selling && roll.length > 0 && !noPc && el('div', { className: 'info keptNote' }, el('span', { textContent: 'Upgraded something?' }), syncButton()),
     ...selling && !cleanSlot ? found.map(s => { const l = sell.filter(x => x.gear.slot === s); return el('section', {}, el('h2', { className: 'cleanHead' }, s, el('small', { textContent: ` ${l.length}` })), grid(l)); }) : [grid(list)],
@@ -1329,7 +1365,7 @@ function drawCleanup() {
     el('details', { className: 'cleanHow' }, el('summary', { textContent: 'How this works' }),
       el('p', { textContent: `You have ${pieces(total)}: ${count(inUse)} in use, ${count(keep)} worth keeping, ${roll.length} to roll first and ${sell.length} you could sell.` }),
       el('p', { textContent: 'In use means worn, in a preset in Raid, or in a build, team or favorite saved here. Those are never suggested, and neither are your best spare pieces for each kind of champion.' }),
-      el('p', { textContent: "The advice is this app's own judgement of how well stats, set and main stat fit together. It doesn't know what you're planning." })),
+      el('p', { textContent: "Every set is judged for the champions it helps: Savage for damage, Curing for healers, Toxic for debuffers. The rest is this app's own judgement of how well the stats fit that. It doesn't know what you're planning." })),
   ].filter(Boolean));
 }
 /** One piece in a sheet, with the ones around it a tap away. */
@@ -1339,7 +1375,7 @@ function openSpare(x, error = '') {
   const step = (text, to) => el('button', { type: 'button', textContent: text, disabled: !list[to], onclick: () => openSpare(list[to]) });
   $('spareSheet').replaceChildren(...[
     el('div', { className: 'spareTop' }, el('span', { className: 'soft', textContent: `${i + 1} of ${list.length}` }), el('button', { type: 'button', textContent: 'Close', onclick: () => $('spareDialog').close() })),
-    item(x.gear),
+    item(x.gear), substats(x.gear),
     el('h3', { textContent: selling ? 'Why sell it' : 'Why roll it' }), el('p', { textContent: x.why }),
     selling && x.silver != null && el('p', { className: 'soft', textContent: `Sells for ${count(x.silver)} silver. Selling can't be undone.` }),
     noPc ? pcButton('Open in Raid') : el('button', { type: 'button', className: 'wide main', textContent: 'Open in Raid', onclick: () => openInRaid(x) }),

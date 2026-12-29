@@ -238,6 +238,14 @@ select { appearance: none; -webkit-appearance: none; padding-right: 34px; text-o
 .cleanHow p { margin: 0; padding: 0 16px 14px; color: var(--soft); }
 .spares .tile::before { content: attr(data-slot); position: absolute; z-index: -1; inset: 0; display: grid; place-items: center; color: var(--soft); font-size: 11px; font-weight: 400; }
 .spares .tile { isolation: isolate; }
+.subs h3 { margin: 16px 0 8px; font-size: 15px; }
+.subs div { display: grid; grid-template-columns: 104px 1fr; gap: 10px; align-items: baseline; margin-bottom: 8px; }
+.subs span { color: var(--soft); font-size: 13px; }
+.subs ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.subs li { padding: 4px 10px; border-radius: 8px; background: rgb(255 255 255 / .06); font-size: 13px; }
+.subs li.has { background: color-mix(in srgb, var(--gold) 20%, transparent); }
+.subs li.has::before { content: "\2713\00a0"; color: var(--gold); }
+.subs p, #spareDialog .subs p { margin: 0; font-size: 12px; }
 .spareTop { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .spareTop button { min-height: 44px; }
 #spareDialog h3 { margin: 18px 0 4px; }
