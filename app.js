@@ -506,11 +506,12 @@ function readyBox(t) {
   const r = t.ready;
   if (!r) return false;
   const names = r.grow.map(byId).filter(Boolean).map(c => c.name), small = t.members.map(m => byId(m.championId)).filter(c => c && (c.rank < 6 || c.level < 60));
-  const advice = r.now === 'Likely' ? '' : r.outOfReach ? `Even with all of this gear at +16${small.length ? ' and everyone at 6 stars, level 60' : ''}, it probably isn't enough.`
+  const won = r.beaten && r.now !== 'NotYet';
+  const advice = r.now === 'Likely' ? '' : won ? 'This looks like a close fight here. The upgrades below would make it safer and faster.' : r.outOfReach ? `Even with all of this gear at +16${small.length ? ' and everyone at 6 stars, level 60' : ''}, it probably isn't enough.`
     : names.length ? `Gear alone won't be enough. Raise ${names.join(', ')} to 6 stars, level 60, and upgrade the gear to +${r.gearLevel}.` : `Upgrade all of this gear to +${r.gearLevel}, and it should be enough.`;
   return el('div', { className: 'info ready' },
-    r.beaten && el('p', { textContent: 'You have beaten this stage before.' }),
-    el('b', { className: `verdict ${r.now}`, textContent: { Likely: 'Looks strong enough', Maybe: 'Could go either way', NotYet: 'Not strong enough yet' }[r.now] ?? '' }),
+    r.beaten && !won && el('p', { textContent: 'You have beaten this stage before.' }),
+    el('b', { className: `verdict ${won ? 'Likely' : r.now}`, textContent: won ? 'You have beaten this stage' : { Likely: 'Looks strong enough', Maybe: 'Could go either way', NotYet: 'Not strong enough yet' }[r.now] ?? '' }),
     advice && el('p', { textContent: advice }),
     r.tryStage && el('button', { type: 'button', textContent: `Try ${r.tryName} first`, onclick: () => { stageAt = r.tryStage; save('stage', stageAt); drawStages(); scrollTo(0, 0); } }),
     r.now !== 'Likely' && r.first.length > 0 && eventTip(),
