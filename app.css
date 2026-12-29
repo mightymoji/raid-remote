@@ -273,6 +273,8 @@ dialog .must { max-width: none; margin: 14px 0; }
 .stats.farmStats :is(small, span) { text-align: right; }
 .farmFoot { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 14px; }
 .farmFoot a { color: var(--soft); padding: 10px 0; }
+.aboutDev { margin: 14px 0 6px; text-align: center; }
+.aboutDev a { display: inline-block; padding: 10px; color: var(--soft); }
 .members { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; max-width: 760px; }
 .member { position: relative; }
 .members.four { grid-template-columns: repeat(4, 1fr); max-width: 620px; margin-top: 24px; }
