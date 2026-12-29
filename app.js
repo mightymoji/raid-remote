@@ -21,7 +21,7 @@ const statList = Object.keys(statNames);
 const showStat = (s, v) => count(v) + (s.startsWith('Crit') ? '%' : '');
 const toggle = (text, on, onclick) => { const b = el('button', { type: 'button', textContent: text, onclick }); b.setAttribute('aria-pressed', on); return b; };
 
-let choices = { keepGear: [], borrow: false, sendToRaid: false, instant: false, setTeam: false }, areas = [], teams = [], teamBuilds = [], dungeonTeams = [], favoriteTeams = [];
+let choices = { keepGear: [], borrow: false, mustHave: {}, sendToRaid: false, instant: false, setTeam: false }, areas = [], teams = [], teamBuilds = [], dungeonTeams = [], favoriteTeams = [];
 let champions = [], goals = [], status = null, stars = saved('stars', 0), syncing = false;
 
 // ---- Connection
@@ -281,6 +281,8 @@ function tile(g, { fresh = false, open = null } = {}) {
   if (open) { t.type = 'button'; t.onclick = open; t.ariaLabel = `${g.slot}: ${setName(g)}, level ${g.level}${fresh ? ', new' : ''}`; }
   return t;
 }
+/** The complete sets, and what their effects add that the stats don't show. */
+const setsText = b => (b.sets.length ? `Sets: ${b.sets.join(', ')}.` : 'No complete sets') + (b.setDamage >= 0.01 ? ` They add about ${Math.round(b.setDamage * 100)}% damage on top of the stats: ${b.setWords.join(', ')}.` : '') + (b.setNote ? ` ${b.setNote}` : '');
 const setName = g => g.set === 'None' ? 'No set' : g.set;
 
 function item(g) {
@@ -658,6 +660,7 @@ async function openChampion(c) {
   loadCustom();
   drawSetup();
   drawChampion();
+  loadSets(c);
   try {
     const w = await ask('wearing', { champion: c.id }), b = await ask('builds', { champion: c.id });
     if (current !== c) return;
@@ -693,7 +696,7 @@ function drawChampion() {
   const build = tab ? buildShown() : null;
   const shown = tab ? build : worn;
   drawBoard(shown?.gear ?? [], !!build);
-  $('sets').textContent = shown ? (shown.sets.length ? `Sets: ${shown.sets.join(', ')}` : 'No complete sets') : '';
+  $('sets').textContent = shown ? setsText(shown) : '';
 
   $('find').disabled = !!busy || tab === '#stage' && !areas.length;
   $('find').textContent = busy ? `Searching: ${busy}...` : !tab ? 'Find all builds' : tab === '#stage' ? (stageKind === 'solo' ? 'Check solo farming' : 'Find dungeon build')
@@ -724,7 +727,7 @@ function flagsOf(build) {
   const lenders = [...new Set(build.gear.map(g => g.fromChampion).filter(Boolean))];
   return [
     status.syncedAt && new Date(build.gearFrom) < new Date(status.syncedAt) && 'Made before your last sync. Search again to update it.',
-    !build.meetsMinimums && `Your gear can't reach ${wantedText(build) || 'the minimums'}. This is the closest.`,
+    !build.meetsMinimums && `Your gear can't reach ${wantedText(build) || 'the minimums'}${build.mustHave?.length ? ' together with the set you chose' : ''}. This is the closest.`,
     build.borrows && `Takes gear from ${lenders.join(', ')}, because this build is clearly better with it.`,
   ].filter(Boolean).map(text => el('p', { className: 'flag', textContent: text }));
 }
@@ -792,7 +795,7 @@ async function drawBuild() {
     el('p', { className: 'soft', textContent: `${title}${leader?.championId === c.id ? ', Leader' : ''}. ${swaps ? `Swap ${swaps} of ${build.gear.length} pieces.` : 'Already wearing this gear.'}` }),
     ...flagsOf(build),
     el('div', { className: 'board' }, ...boardOf(c, build.gear, true, () => wearing)),
-    el('p', { className: 'sets', textContent: build.sets.length ? `Sets: ${build.sets.join(', ')}` : 'No complete sets' }),
+    el('p', { className: 'sets', textContent: setsText(build) }),
     ...[statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), damageBox(c, build), presetBox(c, build, place), ...swapList(build), sendNeedsPc(build)].filter(Boolean),
     el('button', { type: 'button', className: 'wide', textContent: `Open ${c.name}'s page`, onclick: () => { $('buildDialog').close(); openPage(`#/champion/${c.id}`); } }));
   $('buildDialog').scrollTop = 0;
@@ -1227,9 +1230,37 @@ function savedCustom() {
   return { aim: !g ? 'Both' : g.weights?.Speed >= 10 ? 'Speed' : g.damage && g.survival ? 'Both' : g.damage ? 'Damage' : 'Survival', mins: { ...g?.minimums } };
 }
 const loadCustom = () => { custom = savedCustom(); };
+// Sets the player wants on a champion in every build, whatever scores better.
+let setOptions = null;
+const setsAsked = c => choices.mustHave?.[c.id] ?? [], setsKey = l => JSON.stringify((l ?? []).map(s => [s.set, s.pieces]));
+const setsChanged = b => setsKey(b.setsAsked) !== setsKey(setsAsked(current));
+async function loadSets(c) {
+  if (setOptions?.champion !== c.id) { setOptions = null; drawMust(); }
+  try { const list = await ask('setOptions', { champion: c.id }); if (current === c) { setOptions = { champion: c.id, list }; drawMust(); } } catch { /* without the list there is nothing to choose */ }
+}
+function drawMust() {
+  $('must').hidden = !setOptions;
+  if (!setOptions) return;
+  const c = current, asked = setsAsked(c);
+  const pick = (at, none) => {
+    const now = asked[at], other = asked[1 - at], box = el('select', { onchange: e => {
+      const [set, n] = e.target.value.split('|'), next = [...asked];
+      if (set) next[at] = { set, pieces: Number(n) }; else next.splice(at, 1);
+      saveChoice({ mustHave: { ...choices.mustHave, [c.id]: next } }, 'chooseSets', { champion: c.id, sets: next });
+    } }, el('option', { value: '', textContent: none }));
+    for (const s of setOptions.list.filter(s => s.id !== other?.set)) for (const n of s.counts) {
+      const mine = now?.set === s.id && now.pieces === n, able = s.slots >= n && n + (other?.pieces ?? 0) <= 9;
+      if (able || mine || n === s.counts[0]) box.append(el('option', { value: `${s.id}|${n}`, selected: mine, disabled: !able && !mine, textContent: able ? `${s.name}, ${pieces(n)}` : `${s.name}: you have ${Math.min(s.slots, n)} of ${n}` }));
+    }
+    if (now && !box.value) box.append(el('option', { value: `${now.set}|${now.pieces}`, selected: true, textContent: `${now.set}, ${pieces(now.pieces)}` }));
+    return box;
+  };
+  $('must').replaceChildren(el('label', {}, 'Must have set', pick(0, 'Whatever is best')), ...asked.length ? [el('label', {}, 'And also', pick(1, 'Nothing else'))] : []);
+}
+
 /** Send on the champion page. Stats chosen since the last search count: it looks for those first. */
 async function sendShown(c, build) {
-  if (tab === '#custom' && customKey(custom) !== customKey(savedCustom())) {
+  if (tab === '#custom' && customKey(custom) !== customKey(savedCustom()) || setsChanged(build)) {
     if (busy) return;
     await findBuild();
     if (current !== c || $('findError').textContent || !(build = buildShown())) return;
@@ -1263,6 +1294,7 @@ function drawSetup() {
 async function saveChoice(guess, type, data) {
   const [before, c] = [choices, current];
   choices = { ...choices, ...guess };
+  drawMust();
   drawChampion();
   try {
     choices = await ask(type, data);
@@ -1272,7 +1304,9 @@ async function saveChoice(guess, type, data) {
     dungeonTeams = await ask('dungeonTeams');
   } catch (e) { choices = before; $('findError').textContent = e.message; }
   if (current !== c) return;
+  drawMust();
   drawChampion();
+  if (type !== 'chooseSets') loadSets(c);
   suggestBuild();
 }
 $('keep').onclick = () => {
@@ -1285,13 +1319,13 @@ $('borrow').onchange = () => saveChoice({ borrow: $('borrow').checked }, 'saveCh
 let buildAt = 0;
 function suggestBuild() {
   clearTimeout(buildAt);
-  if (!tab || tab === '#custom' || tab === '#stage' && !areas.length) return;
+  if (!tab || tab === '#custom' && !(buildShown() && setsChanged(buildShown())) || tab === '#stage' && !areas.length) return;
   const [c, t, stage, kind] = [current, tab, stageAt, stageKind], same = () => current === c && tab === t && stageAt === stage && stageKind === kind && !$('champion').hidden;
   buildAt = setTimeout(() => {
     if (!same()) return;
     if (busy) return suggestBuild();
     const b = buildShown();
-    if (!b || stale(b.gearFrom) || kind === 'solo' && t === '#stage' && solo?.stage !== stage) findBuild();
+    if (!b || stale(b.gearFrom) || setsChanged(b) || kind === 'solo' && t === '#stage' && solo?.stage !== stage) findBuild();
   }, 250);
 }
 
