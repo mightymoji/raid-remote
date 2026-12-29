@@ -290,3 +290,11 @@ body::before { content: ""; position: fixed; z-index: 2; inset: 0 0 auto; height
 .presetName strong { font-size: 17px; user-select: all; -webkit-user-select: all; }
 .presetName button { flex: none; }
 .copyBox { position: fixed; top: 0; left: 0; opacity: 0; }
+.teamBar { display: flex; gap: 8px; justify-content: space-between; max-width: 620px; margin: 14px 0 4px; }
+.star[aria-pressed=true] { color: var(--gold); border-color: var(--gold); }
+.sure { background: #8c2a20; border-color: #8c2a20; color: #fff; }
+.saved li { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.savedTools { display: grid; gap: 6px; align-content: center; }
+.savedTools button { min-width: 84px; }
+.savedTools .star { font-size: 20px; line-height: 1; }
+.info > button { margin-top: 6px; }
