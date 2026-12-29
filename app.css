@@ -245,6 +245,8 @@ select { appearance: none; -webkit-appearance: none; padding-right: 34px; text-o
 .gauge li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
 .gauge li:first-child { border-top: 0; }
 .gauge li > span:last-child { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.damage li { flex-wrap: wrap; }
+.damage li > span:last-child { margin-left: auto; }
 .gauge small { color: var(--soft); }
 .gauge .gain { color: var(--up); font-weight: 600; }
 .targets ul { list-style: none; padding: 0; margin: 10px 0 0; }

@@ -301,7 +301,7 @@ function soloText(r) {
   if (r.verdict === 'CantEnter') return "This champion's faction can't enter.";
   if (r.verdict !== 'NotYet') return `${r.turns} turns, ${Math.round(r.healthLeft * 100)}% HP left`;
   const more = [r.moreDamage != null && `${Math.max(1, Math.round(r.moreDamage * 100))}% more damage`, r.moreHealth != null && `${Math.max(1, Math.round(r.moreHealth * 100))}% more HP`].filter(Boolean);
-  return more.length ? `Needs about ${more.join(', or ')}` : r.moreDamage === undefined && r.moreHealth === undefined ? r.turns > 250 ? 'Too little damage to finish' : `Falls after ${r.turns} turns` : 'Far too strong for now';
+  return more.length ? `Needs about ${more.join(', or ')}` : r.moreDamage === undefined && r.moreHealth === undefined ? r.turns > 250 ? 'Too little damage to finish' : `Falls after ${r.turns} ${r.turns === 1 ? 'turn' : 'turns'}` : 'Far too strong for now';
 }
 
 // ---- Stages page
@@ -618,7 +618,7 @@ function drawChampion() {
   const stats = build ? statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)) : worn && !tab ? statsTable(worn.stats) : null;
   $('statsTitle').hidden = $('stats').hidden = !stats;
   if (stats) { $('stats').className = stats.className; $('stats').replaceChildren(...stats.childNodes); }
-  $('swaps').replaceChildren(...build ? [raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), presetBox(c, build), ...swapList(build), sendNeedsPc(build)].filter(Boolean) : []);
+  $('swaps').replaceChildren(...build ? [raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), damageBox(c, build), presetBox(c, build), ...swapList(build), sendNeedsPc(build)].filter(Boolean) : []);
   $('sendSpot').replaceChildren(...[build && sendButton(c, build)].filter(Boolean));
   $('skills').replaceChildren(...tab ? [] : [el('h2', { textContent: 'Skills' }), el('div', { className: 'info' }, ...current.skills.map(k => el('div', { className: 'skill' },
     el('b', { textContent: k.cooldown ? `${k.name} (${k.cooldown}-turn cooldown)` : k.name }), k.text)),
@@ -657,6 +657,24 @@ function boardOf(c, gear, isBuild, wearing) {
   })];
 }
 
+/** What each skill hits for, now and with the build. Comes a moment later, from the program's own damage math. */
+const damages = new Map();
+function damageBox(c, build) {
+  const box = el('div', { className: 'info gauge damage', hidden: true }), key = JSON.stringify([status.syncedAt, c.id, build.now, build.stats]);
+  const fill = rows => {
+    box.hidden = !rows.length;
+    box.replaceChildren(el('b', { textContent: 'Damage per skill' }), el('ul', {}, ...rows.map(d => {
+      const change = d.before ? Math.round((d.after / d.before - 1) * 100) : 0, same = d.before == null || d.before === d.after;
+      return el('li', {}, el('span', { textContent: d.name + (d.plusEnemyHealth ? ' *' : '') }), el('span', {}, same ? '' : `${count(d.before)} \u2192 `, el('b', { textContent: count(d.after) }),
+        same || !d.before ? '' : el('span', { className: change > 0 ? 'up' : change < 0 ? 'down' : 'soft', textContent: ` ${change > 0 ? '+' : change < 0 ? '\u2212' : ''}${Math.abs(change)}%` })));
+    })), ...[rows.some(d => d.plusEnemyHealth) && el('p', { className: 'fine', textContent: "* Also hits for part of the enemy's HP, which isn't in the number." }),
+      el('p', { className: 'fine', textContent: "An estimate: all hits on one enemy with average crits, before its defense. Buffs, passives and poison aren't counted." })].filter(Boolean));
+  };
+  if (damages.has(key)) fill(damages.get(key));
+  else ask('skillDamage', { champion: c.id, before: build.now, after: build.stats }).then(rows => { damages.set(key, rows); fill(rows); }).catch(() => {}); // the build works without it
+  return box;
+}
+
 // A team member's suggested gear, over the team. Previous and Next go through the team.
 let sheet = null;
 function openBuild(builds, id, title, place, leader) {
@@ -682,7 +700,7 @@ async function drawBuild() {
     ...flagsOf(build),
     el('div', { className: 'board' }, ...boardOf(c, build.gear, true, () => wearing)),
     el('p', { className: 'sets', textContent: build.sets.length ? `Sets: ${build.sets.join(', ')}` : 'No complete sets' }),
-    ...[statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), presetBox(c, build, place), ...swapList(build), sendNeedsPc(build)].filter(Boolean),
+    ...[statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), damageBox(c, build), presetBox(c, build, place), ...swapList(build), sendNeedsPc(build)].filter(Boolean),
     el('button', { type: 'button', className: 'wide', textContent: `Open ${c.name}'s page`, onclick: () => { $('buildDialog').close(); openPage(`#/champion/${c.id}`); } }));
   $('buildDialog').scrollTop = 0;
   $('buildPrev').disabled = at === 0;
