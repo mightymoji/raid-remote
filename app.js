@@ -398,8 +398,8 @@ $('stageBest').onclick = async () => {
 // ---- Solo farmers: champions on this account that guides name for farming a stage alone
 
 const farmStates = { Ready: ['Likely', 'Ready now'], HaveGear: ['Likely', 'You have the gear'], Upgrade: ['Maybe', 'Upgrade first'], Missing: ['NotYet', 'Not enough yet'] };
-let farmGear = saved('farmGear', { worn: false, kept: false }), proven = null;
-const farmPlans = new Map(), farmKey = f => JSON.stringify([status.syncedAt, f.farmer, farmGear.worn, farmGear.worn && farmGear.kept, farmGear.worn && farmGear.kept ? 0 : choices.keepGear]);
+let farmGear = { worn: !!saved('farmGear', {}).worn }, proven = null;
+const farmPlans = new Map(), farmKey = f => JSON.stringify([status.syncedAt, f.farmer, farmGear.worn, choices.keepGear]);
 
 /** Checks them one after another, for the switches as they are now. */
 async function checkProven() {
@@ -433,7 +433,7 @@ function drawProven() {
   const { list, error } = proven, plan = f => farmPlans.get(farmKey(f)), next = list?.find(f => !plan(f)), rank = f => plan(f) ? Object.keys(farmStates).indexOf(plan(f).state) : 9;
   $('proven').replaceChildren(...[
     el('p', { className: 'soft', textContent: 'Champions you own that a public guide names for farming a stage alone, and whether your gear is enough.' }),
-    el('div', { className: 'farmGear' }, farmSwitch('worn', 'Use gear other champions are wearing', false), farmSwitch('kept', 'Even from champions set to Keep gear', !farmGear.worn)),
+    el('div', { className: 'farmGear' }, farmSwitch('worn', 'Use gear other champions are wearing', false), el('p', { className: 'fine', textContent: 'Champions set to Keep gear always keep theirs.' })),
     quickNote(),
     error && el('p', { className: 'error', textContent: error }),
     !list && !error && el('p', { className: 'soft', textContent: 'Looking through your champions...' }),
@@ -1123,7 +1123,7 @@ function drawTrial() {
     const anyone = el('input', { type: 'checkbox', checked: trial.anyone, onchange: () => { trial.anyone = anyone.checked; } });
     $('tryBody').replaceChildren(...[el('p', { className: 'soft', textContent: `The least ${c.name} should have. Leave the rest on Any. The small numbers are what this build gives.` }), ...statSliders(trial.wanted, saved.stats),
       Object.keys(trial.locked).length > 0 && el('p', { className: 'flag', textContent: `Locked: ${lockedText(trial.locked)}. These stay the same, or within 5% if there's no other way.` }),
-      el('label', { className: 'switch' }, anyone, el('span', { textContent: 'Also use gear other champions are wearing' })), el('p', { className: 'error', textContent: error })].filter(Boolean));
+      el('label', { className: 'switch' }, anyone, el('span', { textContent: 'Also use gear other champions are wearing' })), el('p', { className: 'fine', textContent: 'Champions set to Keep gear always keep theirs.' }), el('p', { className: 'error', textContent: error })].filter(Boolean));
     $('tryNo').textContent = 'Close';
     $('tryNo').disabled = $('tryYes').disabled = busy;
     return;
