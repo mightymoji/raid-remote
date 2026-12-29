@@ -832,7 +832,8 @@ function drawChampion() {
     result.best && (result.best.verdict === 'NotYet' && build?.gear.length && build.gear.every(g => g.alreadyOn) ? el('p', { textContent: "None of your gear gets closer without giving something up, so this is what's on now." })
       : el('p', {}, el('b', { textContent: 'With this gear: ' }), verdict(result.best), `. ${soloText(result.best)}`)),
     result.now.bossRules?.length > 0 && el('p', { className: 'fine', textContent: `The boss has rules this can't count (${result.now.bossRules.join(', ')}), so it never says Likely here.` }),
-    el('p', { className: 'fine', textContent: "An estimate with average luck. Most passives aren't counted." }))]);
+    el('p', { className: 'fine', textContent: "An estimate with average luck. Most passives aren't counted." }),
+    result.oldSync && el('p', { className: 'fine', textContent: 'Some hits only land under conditions, such as an enemy with two debuffs. Sync once to count those right: until then this can show too few turns.' }), result.oldSync && syncButton())]);
 
   const place = build && { goal: build.goal }, c = current, done = b => { builds = builds.map(x => x.goal === b.goal ? b : x); if (current === c) drawChampion(); };
   const stats = build ? statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)) : worn && !tab ? statsTable(worn.stats) : null;
