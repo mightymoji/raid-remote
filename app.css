@@ -475,3 +475,46 @@ dialog h2 { margin-top: 0; font-size: 20px; letter-spacing: -.01em; }
 .light :is(.card, dialog) { box-shadow: inset 0 0 0 1px var(--edge); }
 .trade + .wide { margin-top: 14px; }
 @media (max-width: 480px) { #stageMode button { padding-inline: 8px; font-size: 13px; } } /* four fit on a small phone */
+
+/* Events */
+progress { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 8px; margin: 12px 0; border: 0; border-radius: 99px; overflow: hidden; background: rgb(255 255 255 / .09); }
+progress::-webkit-progress-bar { background: none; }
+progress::-webkit-progress-value { border-radius: 99px; background: var(--gold); }
+progress::-moz-progress-bar { border-radius: 99px; background: var(--gold); }
+#eventsPage { max-width: 1000px; }
+.eventSync { margin-top: 14px; }
+.eventSync .syncNow, #events .keptNote .wide { width: auto; flex: none; margin: 0; }
+.fusionTop, .part { display: flex; align-items: center; gap: 12px; }
+.fusionTop b { font: 600 17px/1.3 var(--display); }
+.fusionTop p { margin: 2px 0 0; }
+.fusionTop .face { flex: none; width: 64px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--rarity, var(--line)) 60%, transparent); }
+.part .face { flex: none; width: 44px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--rarity, var(--line)) 60%, transparent); }
+.part small, .rules small, .facts .low { display: block; font-size: 13px; font-weight: 400; }
+.part small, .rules small { color: var(--soft); }
+.facts small.low { color: var(--warn); }
+.parts, .rules { list-style: none; margin: 0; padding: 0; }
+.parts > li { padding: 10px 0; }
+.parts > li + li { border-top: 1px solid var(--line); }
+.made { margin: 10px 0 0 21px; padding-left: 16px; border-left: 2px solid var(--line); }
+.made > p { margin: 0; font-size: 14px; color: var(--soft); }
+.source { margin: 6px 0 0; font-size: 14px; }
+.source.gone { color: var(--soft); }
+.eventGrid { display: grid; gap: 14px; align-items: start; }
+.eventGrid .info { margin: 0; }
+@media (min-width: 760px) { .eventGrid { grid-template-columns: 1fr 1fr; } }
+.eventCard > .soft { margin-top: 2px; }
+.points { margin: -4px 0 12px; }
+.points b { font-size: 17px; }
+.eventCard select { width: 100%; }
+.eventCard details { margin-top: 12px; background: rgb(0 0 0 / .22); }
+.costs { margin-top: 12px; }
+.rules li { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 7px 0; }
+.rules li + li { border-top: 1px solid var(--line); }
+.rules li > b { flex: none; max-width: 50%; text-align: right; font-variant-numeric: tabular-nums; }
+.eventFold { margin-top: 14px; background: none; box-shadow: none; }
+.eventFold > .info { margin-top: 12px; }
+@media (max-width: 480px) { #nav { gap: 0; padding-inline: 2px; } #nav :is(a, button) { padding: 0 1px; font-size: 11px; } #nav svg { padding-inline: 9px; } }
+@media (max-width: 350px) { #nav :is(a, button) { font-size: 10px; } #nav svg { padding-inline: 5px; } }
+.eventCard details > ul { padding: 0 16px 10px; }
+.eventCard label { margin-bottom: 10px; }
+.eventCard details > p { margin: 0; padding: 0 16px 6px; }

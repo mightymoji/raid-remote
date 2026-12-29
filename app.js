@@ -96,6 +96,7 @@ async function load() {
 
 function fail(e) {
   if (!$('gear').hidden) { $('gearError').textContent = e.message; return; }
+  if (!$('events').hidden) { $('eventsError').textContent = e.message; return; }
   if (!$('pvp').hidden) { $('pvpError').textContent = e.message; return; }
   if (!$('stages').hidden) { $('stageError').textContent = e.message; return; }
   $('empty').textContent = e.message;
@@ -106,9 +107,9 @@ function fail(e) {
 // ---- Pages
 
 const show = id => { 
-  for (const p of ['pair', 'bring', 'list', 'champion', 'stages', 'teams', 'team', 'gear', 'pvp']) $(p).hidden = p !== id;
+  for (const p of ['pair', 'bring', 'list', 'champion', 'stages', 'teams', 'team', 'gear', 'pvp', 'events']) $(p).hidden = p !== id;
   $('nav').hidden = id === 'pair' || id === 'bring';
-  const at = { list: 0, champion: 0, stages: 1, pvp: 2, teams: 3, team: 3, gear: 4 }[id];
+  const at = { list: 0, champion: 0, stages: 1, pvp: 2, teams: 3, team: 3, gear: 4, events: 5 }[id];
   [...$('nav').children].forEach((a, i) => { if (i === at) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 };
 
@@ -123,6 +124,7 @@ function route() {
   else if (location.hash === '#/stages') { show('stages'); drawStages(); scrollTo(0, 0); }
   else if (location.hash === '#/pvp') { show('pvp'); drawPvp(); scrollTo(0, 0); }
   else if (location.hash === '#/gear') { show('gear'); openCleanup(); scrollTo(0, 0); }
+  else if (location.hash === '#/events') { show('events'); openEvents(); scrollTo(0, 0); }
   else if (team) { show('team'); openTeam(team); scrollTo(0, 0); }
   else if (/^#\/teams?/.test(location.hash)) { show('teams'); drawTeams(); scrollTo(0, 0); }
   else { const back = $('list').hidden; show('list'); drawList(); if (back) scrollTo(0, scroll); }
@@ -1662,6 +1664,122 @@ function openSpare(x, error = '') {
   ].filter(Boolean));
   if (!$('spareDialog').open) $('spareDialog').showModal();
 }
+// ---- Events: how far a fusion is, and what an event's points cost
+
+let events = null;
+const eventGoals = {}; // which milestone the player looks at, by event
+async function openEvents() {
+  $('eventsError').textContent = '';
+  if (events) drawEvents();
+  try { events = await ask('events'); } catch (e) { $('eventsError').textContent = e.message; if (!events) $('eventsPage').replaceChildren(syncButton(true)); return; }
+  drawEvents();
+}
+const live = e => !e.end || new Date(e.end) > new Date();
+const started = e => !e.start || new Date(e.start) <= new Date();
+/** "2 days", "5 hours": how long until then. */
+function until(iso) {
+  const h = (new Date(iso) - new Date()) / 36e5, say = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  return h >= 48 ? say(Math.floor(h / 24), 'day') : h >= 1 ? say(Math.floor(h), 'hour') : 'less than an hour';
+}
+const rewardText = r => `${count(r.count)} ${r.name ? `${r.name}${r.kind === 'Fragments' ? ' fragments' : ''}` : r.kind === 'Item' ? (r.count === 1 ? 'other item' : 'other items') : 'of another resource'}`;
+const rewardsText = g => g.rewards.map(rewardText).join(' + ') || 'Reward';
+const bar = (part, label) => { const p = el('progress', { max: 1, value: Math.min(1, part) }); p.setAttribute('aria-label', label); return p; };
+const amount = (label, value, note) => el('div', {}, el('small', { textContent: label }), value, note && el('small', { className: note.low ? 'low' : '', textContent: note.text }));
+/** What the player has of it, next to what it takes. */
+const own = (need, have) => need > have ? { low: true, text: `You have ${silver(have)}` } : { text: 'You have enough' };
+
+function drawEvents() {
+  const page = events.page;
+  if (!page) {
+    $('eventsPage').replaceChildren(el('div', { className: 'info' }, el('b', { textContent: 'One sync and this is ready' }), el('p', { textContent: 'Your last sync is from before this page existed. It reads the fusions, the events and your points from Raid.' }), syncButton(true)));
+    return;
+  }
+  const limited = page.fusions.filter(f => f.to), always = page.fusions.filter(f => !f.to), now = page.events.filter(v => live(v.event) && started(v.event)), next = page.events.filter(v => !started(v.event)), over = page.events.filter(v => !live(v.event));
+  const fold = (key, title, list) => { if (!list.length) return false; const d = el('details', { className: 'eventFold', open: saved(key, false), ontoggle: () => save(key, d.open) }, el('summary', { textContent: title }), ...list); return d; };
+  $('eventsPage').replaceChildren(...[
+    el('div', { className: 'info keptNote eventSync' }, el('span', { textContent: `Your points and champions from ${when(page.syncedAt)}.` }), syncButton()),
+    el('h2', { textContent: 'Fusions' }),
+    ...limited.map(f => fusionBox(f, page)),
+    !limited.length && el('p', { className: 'soft', textContent: 'No limited-time fusion was in Raid at your last sync. Sync again when a new one starts.' }),
+    ...page.fragments.map(fragmentBox),
+    fold('foldAlways', `Always available (${always.length})`, always.map(f => fusionBox(f, page))),
+    now.length > 0 && el('h2', { textContent: 'On now' }), now.length > 0 && el('div', { className: 'eventGrid' }, ...now.map(v => eventBox(v, page))),
+    next.length > 0 && el('h2', { textContent: 'Coming up' }), next.length > 0 && el('div', { className: 'eventGrid' }, ...next.map(v => eventBox(v, page))),
+    !now.length && !next.length && el('p', { className: 'soft', textContent: 'No events that are still on. Sync to read the new ones.' }),
+    fold('foldOver', `Ended (${over.length})`, over.map(v => eventBox(v, page))),
+    el('details', { className: 'cleanHow' }, el('summary', { textContent: 'How this works' }),
+      el('p', { textContent: "Champions, prices, points and drop chances are Raid's own. What it all costs is worked out from those with average luck, so your runs and upgrades will come out higher or lower." }),
+      el('p', { textContent: `Energy for levels is counted ${page.levelStage ? `at ${page.levelStage}, the best XP for its energy you've beaten,` : 'once you have beaten a campaign stage,'} with three champions to level up and no XP boost. Champions you feed to rank others up aren't counted.` }),
+      el('p', { textContent: 'Raid announces events a few days ahead at most, so more of them may still come for a fusion.' }))].filter(Boolean));
+}
+function fragmentBox(f) {
+  return el('div', { className: 'info fusion' }, el('div', { className: 'fusionTop' }, tint(el('span', { className: 'face' }, picture(`champion-${f.champion}`)), f), el('div', {}, el('b', { textContent: f.name }), el('p', { className: 'soft', textContent: `${count(f.have)} of ${count(f.need)} fragments` }))), bar(f.have / f.need, `${f.name}: ${f.have} of ${f.need} fragments`));
+}
+function fusionBox(f, page) {
+  const percent = Math.round(f.progress * 100);
+  return el('div', { className: 'info fusion' }, ...[
+    el('div', { className: 'fusionTop' }, tint(el('span', { className: 'face' }, picture(`champion-${f.champion}`)), f), el('div', {}, el('b', { textContent: f.name }),
+      el('p', { className: 'soft', textContent: [f.rarity, f.to && `ends in ${until(f.to)}`, f.owned && 'you have one'].filter(Boolean).join(' \u00b7 ') }))),
+    bar(f.progress, `${f.name}: ${percent}% done`),
+    el('div', { className: 'facts' }, amount('Done', `${percent}%`), amount('Silver left', silver(f.silver), own(f.silver, page.silver)), f.energy > 0 && amount('Energy for levels', `about ${count(Math.ceil(f.energy))}`, own(f.energy, page.energy))),
+    el('h3', { textContent: 'Champions needed' }),
+    el('ul', { className: 'parts' }, ...f.parts.map(p => partRow(p, page)))].filter(Boolean));
+}
+function partRow(p, page) {
+  const left = p.need - p.have, raise = p.have - p.ready, part = p.part;
+  const from = p.sources.map(s => [s, page.events.find(v => v.event.id === s.event)?.event]).filter(([, e]) => e);
+  return el('li', {}, ...[
+    el('div', { className: 'part' }, tint(el('span', { className: 'face' }, picture(`champion-${part.type}`)), part), el('div', {}, el('b', { textContent: `${part.name} ` }), el('span', { className: `verdict ${p.ready >= p.need ? 'Likely' : p.have ? 'Maybe' : 'NotYet'}`, textContent: `${p.ready} of ${p.need} ready` }),
+      p.ready < p.need && el('small', { textContent: `Needs ${part.stars} stars, level ${part.level}, ascended ${part.ascension} times` }),
+      el('small', { textContent: [raise > 0 && `${raise} to raise`, left > 0 && (p.made ? `${left} to fuse` : `${left} to get`)].filter(Boolean).join(', ') }))),
+    ...from.filter(([, e]) => live(e)).map(([s, e]) => el('p', { className: 'source', textContent: `${s.count > 1 ? `${s.count} from` : 'From'} ${e.title} at ${count(s.points)} points. ${e.points >= s.points ? 'You reached it: take it if you haven\'t.' : started(e) ? `You have ${count(e.points)}, ends in ${until(e.end)}.` : `Starts ${when(e.start)}.`}` })),
+    left > 0 && from.some(([, e]) => !live(e)) && el('p', { className: 'source gone', textContent: `Already ended: ${from.filter(([, e]) => !live(e)).map(([, e]) => e.title).join(', ')}.` }),
+    p.made && el('div', { className: 'made' }, el('p', { textContent: `Fuse ${part.name}${left > 1 ? ` ${left} times` : ''}: ${silver(p.made.fusePrice)} silver${left > 1 ? ' each' : ''}` }), el('ul', { className: 'parts' }, ...p.made.parts.map(x => partRow(x, page))))].filter(Boolean));
+}
+function eventBox(v, page) {
+  const e = v.event, wanted = e.goals.find(g => g.rewards.some(r => r.kind === 'Champion' || r.kind === 'Fragments')), last = e.goals.at(-1);
+  const goal = e.goals.find(g => g.points === eventGoals[e.id]) ?? wanted ?? last, left = goal ? Math.max(0, goal.points - e.points) : 0;
+  const box = el('div', { className: 'info eventCard' }, ...[
+    el('b', { textContent: e.title }),
+    el('p', { className: 'soft', textContent: `${!live(e) ? `Ended ${when(e.end)}` : started(e) ? `Ends in ${until(e.end)}` : `Starts ${when(e.start)}`}${e.tournament ? ' \u00b7 Tournament' : ''}` }),
+    goal && bar(e.points / goal.points, `${count(e.points)} of ${count(goal.points)} points`),
+    goal && el('p', { className: 'points' }, el('b', { textContent: count(e.points) }), ` of ${count(goal.points)} points`),
+    goal && live(e) && select('Count up to', e.goals.map(g => option(g.points, `${count(g.points)}: ${rewardsText(g)}`, g === goal)), x => { eventGoals[e.id] = Number(x); box.replaceWith(eventBox(v, page)); }),
+    !goal && live(e) && e.summonPrice == null && el('p', { className: 'soft', textContent: started(e) ? "Raid didn't give its rewards at your last sync. Open the event in Raid, then sync." : "Raid gives its rewards once it starts. Sync then." }),
+    goal && live(e) && (left ? costs(v, left, page) : el('p', { className: 'up', textContent: 'You have the points for this. Take it in Raid if you haven\'t.' })),
+    e.summonPrice != null && el('p', { textContent: `One summon takes ${count(e.summonPrice)} ${e.rules[0]?.name ?? 'of its item'}. You have ${count(page.items[e.rules[0]?.item] ?? 0)}.` }),
+    v.itemFrom.length > 0 && el('p', { className: 'soft', textContent: `You get ${e.rules.find(r => r.item)?.name || 'them'} from: ${v.itemFrom.map(id => page.events.find(x => x.event.id === id)?.event.title).filter(Boolean).join(', ')}.` }),
+    e.rules.length > 0 && e.summonPrice == null && el('details', {}, el('summary', { textContent: 'What gives points' }), e.rules.some(r => r.stars && !r.rarity && r.action !== 22) && e.rules.some(r => r.rarity && !r.stars) && el('p', { className: 'fine', textContent: 'Each piece gives the points for its stars and for its rarity together.' }), el('ul', { className: 'rules' }, ...rulesOf(e).map(([text, points]) => el('li', {}, el('span', { textContent: text }), el('b', { textContent: points })))))].filter(Boolean));
+  return box;
+}
+/** What the missing points cost, one line for each way to get them. */
+function costs(v, left, page) {
+  if (!v.ways.length) return el('p', { className: 'soft', textContent: v.event.rules.some(r => [21, 22, 53, 55].includes(r.action) && !r.resource) ? 'Beat a stage that counts for this, then sync, and the cost shows here.' : `${count(left)} points to go. There's no fair estimate for these tasks: see what gives points below.` });
+  const times = (w, each) => Math.ceil(left / each), line = w => {
+    const n = times(w, w.points), most = w.least ? times(w, w.least) : n, span = f => most > n ? `${count(f(n))} to ${count(f(most))}` : count(f(n));
+    if (w.silver) return el('li', {}, el('span', {}, w.name, el('small', { textContent: `${count(n)} ${n === 1 ? 'piece' : 'pieces'}, ${count(w.points)} points each` })), el('b', { textContent: `${silver(left / w.points * w.silver)} silver` }));
+    if (w.energy) return el('li', {}, el('span', {}, w.name, el('small', { textContent: `${span(x => x)} runs${w.least ? ', depending on your turns' : ''}` })), el('b', { textContent: `${span(x => x * w.energy)} energy` }));
+    return el('li', {}, el('span', {}, w.name, el('small', { textContent: `${count(w.points)} ${w.points === 1 ? 'point' : 'points'} each in your league` })), el('b', { textContent: `${count(n)} ${n === 1 ? 'win' : 'wins'}` }));
+  };
+  const has = v.ways[0].silver ? `You have ${silver(page.silver)} silver.` : v.ways[0].energy ? `You have ${count(page.energy)} energy.` : '';
+  return el('div', { className: 'costs' }, el('p', {}, el('b', { textContent: `About ${count(left)} points to go` }), v.ways.length > 1 && '. Any one of these:'), el('ul', { className: 'rules' }, ...v.ways.map(line)), has && el('p', { className: 'fine', textContent: has }));
+}
+/** What gives points, in words. Tasks that give the same are one line. */
+function rulesOf(e) {
+  const starsText = n => `${n}-star`, place = id => areas.flatMap(a => a.places).find(p => p.levels.some(l => l.stages.some(s => Math.floor(s.id / 10000) === id)))?.place ?? 'a dungeon';
+  const doing = { 1: 'Level up', 2: 'Rank up', 3: 'Ascend', 4: 'Upgrade a skill of', 5: 'summon', 6: 'fuse', 7: 'receive', 8: 'put together', 21: 'Get', 22: 'Upgrade' }, groups = new Map();
+  for (const r of e.rules) { const { action, ...rest } = r, key = JSON.stringify([rest, action > 4 && action < 9 ? 5 : action]); if (!groups.has(key)) groups.set(key, [r, []]); groups.get(key)[1].push(action); }
+  return [...groups.values()].map(([r, actions]) => {
+    const kind = [r.stars && starsText(r.stars), r.rarity && rarities.at(-r.rarity), r.affinities?.length && r.affinities.map(a => ['', 'Magic', 'Force', 'Spirit', 'Void'][a]).join('/')].filter(Boolean).join(' ');
+    const one = kind ? `${/^[AEIOU]/.test(kind) ? 'an' : 'a'} ${kind}` : 'a';
+    const stages = r.firstStage ? ` stage ${r.firstStage}${r.lastStage > r.firstStage ? ` to ${r.lastStage}` : ''}` : '', points = r.mostPoints ? `${r.points} to ${r.mostPoints}` : count(r.points), a = r.action;
+    const text = a <= 4 ? `${doing[a]} ${one} champion${r.level ? ` to level ${r.level}` : ''}` : a <= 8 ? `Get ${one} champion (${actions.map(x => doing[x]).join(', ')})` : r.resource ? `Get ascension oil, kind ${r.resource % 10}`
+      : a === 22 ? `${kind} gear reaches +${r.level}` : a === 21 ? `Get ${kind} gear` : a === 53 ? `Get ${kind} gear in ${place(r.place)}` : a === 55 ? `Win ${place(r.place)}${r.difficulty === 2 ? ' Hard' : ''}${stages}, more for fewer turns`
+      : a === 52 ? `Win in the classic Arena, league ${r.league}` : a === 71 ? `Get ${one} soul` : a === 61 ? `Get ${r.name || 'an event item'}` : `Another task${kind ? ` (${kind})` : ''}`;
+    return [text, points];
+  });
+}
+
 // ---- Teams
 
 const byId = id => champions.find(c => c.id === id);
