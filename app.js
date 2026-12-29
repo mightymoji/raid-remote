@@ -266,8 +266,19 @@ $('filterDialog').addEventListener('close', drawList);
 
 const slots = ['Weapon', 'Helmet', 'Shield', 'Gloves', 'Chest', 'Boots', 'Ring', 'Amulet', 'Banner'];
 const starsOf = n => el('span', { className: 'stars', textContent: '\u2605'.repeat(n), ariaLabel: `${n} stars` });
-/** A game picture. Leaves nothing behind when the PC doesn't have it. Raise the number when a picture was wrong: browsers keep them for a week. */
-const picture = name => name && el('img', { src: `picture/${encodeURIComponent(name)}?2`, alt: '', loading: 'lazy', onerror: e => e.target.remove() });
+/** A game picture. Tries a few times; a piece without one shows its slot in words. Raise the number when a picture was wrong: browsers keep them for a week. */
+function picture(name) {
+  if (!name) return name;
+  const src = `picture/${encodeURIComponent(name)}?2`;
+  let tries = 0;
+  // The PC may still be copying it, or the connection dropped for a moment.
+  return el('img', { src, alt: '', loading: 'lazy', onload: e => { e.target.style.visibility = ''; }, onerror: e => {
+    const img = e.target, wait = [2, 8, 32][tries++];
+    if (!wait) { img.parentElement?.classList.add('noPicture'); img.remove(); return; }
+    img.style.visibility = 'hidden';
+    setTimeout(() => { if (img.isConnected) img.src = `${src}&try=${tries}`; }, wait * 1000);
+  } });
+}
 /** Colors the frame by rarity and affinity. */
 function tint(e, x) {
   if (/^\w+$/.test(x.rarity ?? '')) e.style.setProperty('--rarity', `var(--${x.rarity})`);
@@ -281,6 +292,7 @@ const face = (c, value = '') => el('span', { className: 'face' }, picture(c.pict
 function tile(g, { fresh = false, open = null } = {}) {
   const t = tint(el(open ? 'button' : 'div', { className: 'tile' }, picture(g.picture), starsOf(g.rank),
     el('span', { className: 'level', textContent: `+${g.level}` }), fresh && el('span', { className: 'new', textContent: 'New' })), g);
+  t.dataset.slot = g.slot;
   if (open) { t.type = 'button'; t.onclick = open; t.ariaLabel = `${g.slot}: ${setName(g)}, level ${g.level}${fresh ? ', new' : ''}`; }
   return t;
 }
@@ -404,7 +416,7 @@ $('stageBest').onclick = async () => {
 
 const farmStates = { Ready: ['Likely', 'Ready now'], HaveGear: ['Likely', 'You have the gear'], Upgrade: ['Maybe', 'Upgrade first'], Missing: ['NotYet', 'Not enough yet'] };
 let farmGear = { worn: !!saved('farmGear', {}).worn }, proven = null;
-const farmPlans = new Map(), farmKey = f => JSON.stringify([status.syncedAt, f.farmer, farmGear.worn, choices.keepGear]);
+const farmPlans = new Map(), farmKey = f => JSON.stringify([status.syncedAt, f.farmer, farmGear.worn, choices.keepGear, choices.minStats, choices.ownMins]);
 
 /** Checks them one after another, for the switches as they are now. */
 async function checkProven() {
@@ -571,6 +583,7 @@ function drawBest() {
       status.syncedAt && new Date(t.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
       quickNote(),
       favoriteNote(t),
+      teamMins(t.members.map(m => m.build)),
       whyThisTeam(t, names),
       el('div', { className: 'members' }, ...t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('div', { className: 'member' }, crown(c, t.leaders?.[0]), card(c, () => openBuild(t.members.map(x => x.build), m.championId, t.name, { dungeon: id }, t.leaders?.[0])), sourceTag(m)))),
       el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, 'Favorite'), equippedButton(t), deleteButton(id, t.name)),
@@ -645,6 +658,7 @@ function pvpResult(t) {
     stale(t.gearFrom) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
     asked && el('p', { className: 'flag', textContent: 'You changed what you want. Find again to use it.' }),
     quickNote(),
+    teamMins(t.members.map(m => m.build)),
     el('div', { className: 'members four' }, ...rows.map(([m, c]) => el('div', { className: 'member' }, crown(c, leader), card(c, () => openBuild(t.members.map(x => x.build), c.id, t.defense ? 'PvP defense' : 'PvP attack', place, leader)), el('span', { className: `tag ${m.build.gear.every(g => g.alreadyOn) ? 'Worn' : 'Preset'}`, textContent: pvpJobs[m.role][0] })))),
     el('p', { className: 'soft', textContent: 'Tap a champion for their gear, to send it to Raid, or to choose sets and stats.' }),
     el('div', { className: 'columns' },
@@ -813,6 +827,7 @@ function flagsOf(build) {
   return [
     status.syncedAt && new Date(build.gearFrom) < new Date(status.syncedAt) && 'Made before your last sync. Search again to update it.',
     !build.meetsMinimums && `Your gear can't reach ${wantedText(build) || 'the minimums'}${build.mustHave?.length ? ' together with the set you chose' : ''}. This is the closest.`,
+    minFlag(build),
     build.borrows && `Takes gear from ${lenders.join(', ')}, because this build is clearly better with it.`,
   ].filter(Boolean).map(text => el('p', { className: 'flag', textContent: text }));
 }
@@ -1080,7 +1095,23 @@ async function setOption(change) {
 }
 // A background for the search bar once it's stuck to the top.
 new IntersectionObserver(([e]) => document.querySelector('.tools').classList.toggle('stuck', !e.isIntersecting && e.boundingClientRect.height > 0)).observe(document.querySelector('#list > .top'));
-$('settings').onclick = () => { $('settingsError').textContent = ''; drawSettings(); $('settingsDialog').showModal(); };
+/** Minimums for everybody. Saved as they're chosen; the page behind follows when Settings closes. */
+let minsWere = '';
+function drawEveryone() {
+  const mins = { ...choices.minStats };
+  minsWere = minsKey(mins);
+  $('everyone').querySelector('summary').textContent = minsText(mins) ? `Minimum stats for everyone: ${minsText(mins)}` : 'Minimum stats for everyone';
+  const rows = el('div', { onchange: () => setOption({ minStats: mins }) }, ...statSliders(mins));
+  $('minAll').replaceChildren(rows);
+}
+$('settingsDialog').addEventListener('close', () => {
+  if (minsKey(choices.minStats) === minsWere) return;
+  if (current && !$('champion').hidden) { drawMust(); drawChampion(); suggestBuild(); }
+  if (!$('stages').hidden) drawStages();
+  if (!$('pvp').hidden) drawPvp();
+  if (team && !$('team').hidden) drawTeam();
+});
+$('settings').onclick = () => { $('settingsError').textContent = ''; drawSettings(); drawEveryone(); $('settingsDialog').showModal(); };
 $('settingsClose').onclick = () => $('settingsDialog').close();
 $('optSend').onchange = () => setOption({ sendToRaid: $('optSend').checked, ...!$('optSend').checked && { instant: false } });
 $('optInstant').onchange = () => setOption({ instant: $('optInstant').checked });
@@ -1206,7 +1237,7 @@ function openTrial(c, place, build, stat, done) {
     done(build);
     if (trial !== job) return;
     if (targets && Object.keys(targets).length) { job.wanted = targets; findWanted(); } else drawTrial();
-  }, on => { job.busy = job.fitting = on; if (trial === job) drawTrial(); });
+  }, on => { job.busy = job.fitting = on; if (trial === job) drawTrial(); }, false); // this window has minimums of its own, for this build
   $('tryDialog').showModal();
   if (stat) raise(stat); else drawTrial();
 }
@@ -1330,14 +1361,41 @@ const loadCustom = () => { custom = savedCustom(); };
 // Sets the player wants on a champion in every build, whatever scores better.
 let setOptions = null;
 const setsAsked = c => choices.mustHave?.[c.id] ?? [], setsKey = l => JSON.stringify((l ?? []).map(s => [s.set, s.pieces]));
-const setsChanged = b => setsKey(b.setsAsked) !== setsKey(setsAsked(current));
+/** The least a champion should have: its own numbers, and for the other stats those for everybody. */
+const minsOf = c => ({ ...Object.fromEntries(Object.entries(choices.minStats ?? {}).filter(([s, v]) => v > 0 && (s !== 'Accuracy' || c.usesAccuracy))), ...choices.ownMins?.[c.id] });
+const minsKey = m => JSON.stringify(Object.entries(m ?? {}).sort()), minsText = m => statList.filter(s => m[s]).map(s => `${statNames[s]} ${showStat(s, m[s])}`).join(', ');
+const setsChanged = b => setsKey(b.setsAsked) !== setsKey(setsAsked(current)) || minsKey(b.minStats) !== minsKey(minsOf(current));
+const shortOf = (c, b) => Object.entries(minsOf(c)).filter(([s, v]) => b.stats[s] + 0.01 < v);
+/** Says which of the player's minimums a build misses, and if a search could help. */
+function minFlag(b) {
+  const c = byId(b.championId), short = c ? shortOf(c, b) : [];
+  if (!short.length) return '';
+  const list = short.map(([s, v]) => `${statNames[s]} ${showStat(s, Math.floor(b.stats[s]))} of ${showStat(s, v)}`).join(', ');
+  return minsKey(b.minStats) === minsKey(minsOf(c)) ? `Below your minimum: ${list}. This is the closest it found with your gear.` : `Below your minimum: ${list}. Search again to use it.`;
+}
+/** The same for a whole team, in one line. */
+function teamMins(found) {
+  const low = found.filter(b => byId(b.championId) && shortOf(byId(b.championId), b).length);
+  if (!low.length) return null;
+  const old = low.some(b => minsKey(b.minStats) !== minsKey(minsOf(byId(b.championId))));
+  return el('p', { className: 'flag', textContent: `${low.map(b => byId(b.championId).name).join(', ')}: below your minimum stats. ${old ? 'Search again to use them.' : `Your gear doesn't get there yet. Tap a champion to see what's missing.`}` });
+}
+/** The least this champion should have, folded away. choose: called with the new numbers. */
+function minBox(c, choose, off = false) {
+  const draft = { ...choices.ownMins?.[c.id] }, all = minsOf({ ...c, id: 0 }), now = minsText(minsOf(c));
+  return el('details', { className: 'minStats' }, el('summary', { textContent: now ? `Minimum stats: ${now}` : 'Minimum stats' }), el('div', {},
+    el('p', { className: 'soft', textContent: `The least ${c.name} should have, in every build.${Object.keys(all).length ? ' Grey numbers are your minimums for everyone, from Settings. A number here replaces them.' : ' For all champions at once, go to Settings.'}` }),
+    ...statSliders(draft, null, all),
+    el('button', { type: 'button', className: 'wide', disabled: off, textContent: 'Use these', onclick: () => choose(draft) })));
+}
 async function loadSets(c) {
   if (setOptions?.champion !== c.id) { setOptions = null; drawMust(); }
   try { const list = await ask('setOptions', { champion: c.id }); if (current === c) { setOptions = { champion: c.id, list }; drawMust(); } } catch { /* without the list there is nothing to choose */ }
 }
 function drawMust() {
   $('must').hidden = !setOptions;
-  if (setOptions) $('must').replaceChildren(...mustPicks(current, setOptions.list, next => saveChoice({ mustHave: { ...choices.mustHave, [current.id]: next } }, 'chooseSets', { champion: current.id, sets: next })));
+  if (setOptions) $('must').replaceChildren(...mustPicks(current, setOptions.list, next => saveChoice({ mustHave: { ...choices.mustHave, [current.id]: next } }, 'chooseSets', { champion: current.id, sets: next })),
+    minBox(current, mins => saveChoice({ ownMins: { ...choices.ownMins, [current.id]: mins } }, 'chooseMins', { champion: current.id, mins })));
 }
 /** One or two boxes to choose the sets a champion must have. choose: called with the new list. */
 function mustPicks(c, list, choose, off = false) {
@@ -1358,25 +1416,24 @@ function mustPicks(c, list, choose, off = false) {
   return [el('label', {}, 'Must have set', pick(0, 'Whatever is best')), ...asked.length ? [el('label', {}, 'And also', pick(1, 'Nothing else'))] : []];
 }
 /** The same boxes on a build in a team or while adjusting it. A change finds new gear for this champion only. found: called with that build. */
-function mustBox(c, place, found, busy = () => {}) {
+function mustBox(c, place, found, busy = () => {}, mins = true) {
   const box = el('div', { className: 'must', hidden: true }), error = el('p', { className: 'error' });
   let list = [];
-  const draw = off => { box.hidden = !list.length; box.replaceChildren(...mustPicks(c, list, choose, off), ...off ? [el('p', { className: 'soft', textContent: `Finding new gear for ${c.name}...` })] : [], error); };
-  const choose = async next => {
-    const before = setsAsked(c);
+  const draw = off => { box.hidden = !list.length; box.replaceChildren(...mustPicks(c, list, sets => choose('mustHave', 'chooseSets', { champion: c.id, sets }, { champion: c.id, sets: setsAsked(c) }), off), ...mins ? [minBox(c, mins => choose('ownMins', 'chooseMins', { champion: c.id, mins }, { champion: c.id, mins: choices.ownMins?.[c.id] ?? {} }), off)] : [], ...off ? [el('p', { className: 'soft', textContent: `Finding new gear for ${c.name}...` })] : [], error); };
+  const choose = async (name, type, next, before) => {
     error.textContent = '';
-    choices = { ...choices, mustHave: { ...choices.mustHave, [c.id]: next } };
+    choices = { ...choices, [name]: { ...choices[name], [c.id]: next.sets ?? next.mins } };
     draw(true);
     busy(true);
     try {
-      choices = await ask('chooseSets', { champion: c.id, sets: next });
+      choices = await ask(type, next);
       const build = await ask('newGear', { champion: c.id, place });
       busy(false);
       found(build);
       if (current?.id === c.id) drawMust();
     } catch (e) {
       // Without new gear the choice doesn't count either, or the page would show something that isn't so.
-      try { choices = await ask('chooseSets', { champion: c.id, sets: before }); } catch { /* the message below says enough */ }
+      try { choices = await ask(type, before); } catch { /* the message below says enough */ }
       busy(false);
       error.textContent = e.message;
     }
@@ -1396,14 +1453,14 @@ async function sendShown(c, build) {
 }
 
 /** A slider and a box per stat, for the lowest the player wants. now: what the build has, shown as a hint. */
-const statSliders = (mins, now = null) => statList.map(s => {
+const statSliders = (mins, now = null, others = {}) => statList.map(s => {
   const [max, step] = limits[s];
-  const range = el('input', { type: 'range', min: 0, max, step, ariaLabel: `${statNames[s]} minimum` }), box = el('input', { type: 'number', inputMode: 'numeric', min: 0, max, placeholder: 'Any', ariaLabel: `${statNames[s]} minimum, typed` });
-  range.value = mins[s] ?? 0;
+  const range = el('input', { type: 'range', min: 0, max, step, ariaLabel: `${statNames[s]} minimum` }), box = el('input', { type: 'number', inputMode: 'numeric', min: 0, max, placeholder: others[s] || 'Any', ariaLabel: `${statNames[s]} minimum, typed` });
+  range.value = mins[s] ?? others[s] ?? 0;
   box.value = mins[s] || '';
   const put = v => { v = Math.min(max, Math.max(0, Number(v) || 0)); if (v) mins[s] = v; else delete mins[s]; return v; };
   range.oninput = () => { box.value = put(range.value) || ''; };
-  box.oninput = () => { range.value = put(box.value); };
+  box.oninput = () => { range.value = put(box.value) || others[s] || 0; };
   return el('div', { className: 'slider' }, el('b', { textContent: statNames[s] }, now && el('small', { textContent: showStat(s, Math.round(now[s])) })), range, box);
 });
 
@@ -1433,7 +1490,7 @@ async function saveChoice(guess, type, data) {
   if (current !== c) return;
   drawMust();
   drawChampion();
-  if (type !== 'chooseSets') loadSets(c);
+  if (!/^choose/.test(type)) loadSets(c);
   suggestBuild();
 }
 $('keep').onclick = () => {
@@ -1639,6 +1696,7 @@ function drawTeam(changing = false) {
       el('p', {}, el('b', { textContent: byId(l.championId)?.name ?? '?' }), ` ${l.areas.length === allPlaces ? 'everywhere' : `in ${l.areas.join(', ')}`}. Aura: ${l.aura}`)) : [el('p', { textContent: 'Nobody on this team has an aura, so anyone can lead.' })],
       result.leaders.length > 0 && el('p', { className: 'fine', textContent: "The stats below don't include the aura." })),
     status.syncedAt && new Date(result.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Search again to update it.' }),
+    teamMins(result.builds),
     ...result.orders.map(o => el('p', {}, el('b', { textContent: `${statNames[o.stat]}: ` }), o.champions.map((id, i) => `${byId(id)?.name ?? '?'} ${showStat(o.stat, o.values[i])}`).join(', then '), ' ',
       el('span', { className: `verdict ${o.met ? 'Likely' : 'NotYet'}`, textContent: o.met ? 'In order' : "Your gear can't reach this order" }))),
     el('h2', { textContent: 'Gear' }), el('p', { className: 'soft', textContent: 'Tap a champion to see their gear, or to choose the stats you want for them.' }),

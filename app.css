@@ -152,6 +152,7 @@ dialog .must { max-width: none; margin: 14px 0; }
 .tile { position: relative; aspect-ratio: 1; min-height: 0; padding: 0; overflow: hidden; border-radius: var(--r1); background: radial-gradient(circle at 50% 100%, color-mix(in srgb, var(--rarity, var(--deep)) 40%, var(--deep)), var(--deep) 85%); box-shadow: none; }
 .tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rarity, var(--line)) 75%, transparent); pointer-events: none; }
 .tile img { display: block; width: 100%; height: 100%; }
+.tile.noPicture::before { content: attr(data-slot); position: absolute; inset: 0; display: grid; place-items: center; color: var(--soft); font-size: 13px; }
 .tile .stars { font-size: 10px; }
 .tile .level { font-size: 13px; }
 @media (hover: hover) { button.tile:hover::after { box-shadow: inset 0 0 0 2px var(--rarity, var(--gold)); } }
@@ -195,6 +196,10 @@ dialog .must { max-width: none; margin: 14px 0; }
 .picks { display: grid; grid-template-columns: 2fr 1.2fr 1fr; gap: 10px; }
 .picks label::after { content: ""; position: absolute; right: 16px; bottom: 20px; width: 7px; height: 7px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
 #stages > h1 { margin-bottom: 16px; }
+.must .minStats { margin-top: 0; }
+.minStats summary { font-size: 14px; }
+.minStats p { margin: 0 0 8px; font-size: 14px; }
+.minStats .wide { margin-top: 10px; }
 .slider { display: grid; grid-template-columns: 64px 1fr 92px; gap: 12px; align-items: center; padding: 3px 0; }
 .slider b { font-size: 14px; }
 .slider b small { display: block; color: var(--soft); font-weight: 400; }
