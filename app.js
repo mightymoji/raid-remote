@@ -203,7 +203,7 @@ $('pairForm').onsubmit = async e => {
 // ---- Champion list
 
 function drawList() {
-  $('synced').textContent = status.syncedAt ? `Synced ${when(status.syncedAt)}${noPc ? '. Sync needs your PC' : ''}` : 'Not synced yet';
+  $('synced').textContent = status.syncedAt ? `Synced ${when(status.syncedAt)}${noPc ? '. Sync needs your PC' : status.syncTook ? `, took ${Math.max(1, Math.round(status.syncTook))} s` : ''}` : 'Not synced yet';
   $('ranks').replaceChildren(...[[0, 'All'], [6, '6 stars'], [5, '5 stars'], [4, '4 stars']].map(([n, text]) => {
     const b = el('button', { type: 'button', textContent: text, onclick: () => { stars = n; save('stars', n); drawList(); } });
     b.setAttribute('aria-pressed', stars === n);
@@ -353,7 +353,18 @@ function tint(e, x) {
   if (/^\w+$/.test(x.affinity ?? '')) e.style.setProperty('--affinity', `var(--${x.affinity})`);
   return e;
 }
-const face = (c, value = '') => el('span', { className: 'face' }, picture(c.picture), starsOf(c.rank),
+/** A drawing's part. */
+const make = (tag, props) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in props) e.setAttribute(k, props[k]); return e; };
+/** A lock on the picture of a champion set to Keep gear. It's always there and hidden for the others, so one tap changes every picture of them at once. */
+function lockOf(c) {
+  const lock = make('svg', { viewBox: '0 0 24 24', class: 'keepLock', role: 'img', 'aria-label': 'Keeps their gear' });
+  lock.append(make('path', { d: 'M7.500 11V8a4.500 4.500 0 0 1 9 0v3', class: 'bow' }), make('rect', { x: 5, y: 10.5, width: 14, height: 10.5, rx: 2.5 }));
+  lock.dataset.champion = c.id;
+  lock.classList.toggle('off', !choices.keepGear.includes(c.id));
+  return lock;
+}
+function drawLocks() { for (const x of document.querySelectorAll('svg.keepLock')) x.classList.toggle('off', !choices.keepGear.includes(+x.dataset.champion)); }
+const face = (c, value = '') => el('span', { className: 'face' }, picture(c.picture), starsOf(c.rank), lockOf(c),
   ...value ? [el('i', { textContent: showStat(value, valueOf(c, value)) })]
     : [c.affinity && el('span', { className: 'gem', title: c.affinity }), el('span', { className: 'level', textContent: c.level })]);
 
@@ -811,6 +822,7 @@ function readyBox(t) {
     r.beaten && !won && el('p', { textContent: 'You have beaten this stage before.' }),
     el('b', { className: `verdict ${won ? 'Likely' : r.now}`, textContent: won ? 'You have beaten this stage' : { Likely: 'Looks strong enough', Maybe: 'Could go either way', NotYet: 'Not strong enough yet' }[r.now] ?? '' }),
     r.unsure && el('p', { textContent: `${paper ? 'Strong enough on paper, but t' : 'T'}his boss has rules of its own that I can't fully count, so I won't promise a win until you've beaten this stage.` }),
+    r.shaky && !won && el('p', { textContent: "Turn order can decide this one: a few points of speed more or less turn the estimate around. If you lose, try a small speed change before you spend a lot on upgrades." }),
     advice && el('p', { textContent: advice }),
     r.tryStage && el('button', { type: 'button', textContent: `Try ${r.tryName} first`, onclick: () => { stageAt = r.tryStage; save('stage', stageAt); drawStages(); scrollTo(0, 0); } }),
     r.now !== 'Likely' && !paper && r.first.length > 0 && eventTip(),
@@ -884,6 +896,7 @@ function drawChampion() {
   $('keep').textContent = kept ? 'Gear kept' : 'Keep gear';
   $('keep').className = kept ? 'main' : '';
   $('keep').setAttribute('aria-pressed', kept);
+  drawLocks();
   drawPools();
 
   const build = tab ? buildShown() : null;
@@ -940,7 +953,7 @@ const drawBoard = (gear, isBuild) => $('board').replaceChildren(...boardOf(curre
 
 /** A champion's portrait with a tile per gear slot. */
 function boardOf(c, gear, isBuild, wearing) {
-  const portrait = tint(el('div', { className: 'portrait' }, picture(c.picture), starsOf(c.rank), el('span', { className: 'level', textContent: `Level ${c.level}` })), c);
+  const portrait = tint(el('div', { className: 'portrait' }, picture(c.picture), starsOf(c.rank), lockOf(c), el('span', { className: 'level', textContent: `Level ${c.level}` })), c);
   return [portrait, ...slots.map((slot, i) => {
     const g = gear.find(x => x.slot === slot);
     const t = g ? tile(g, { fresh: isBuild && !g.alreadyOn, open: () => openPiece(g, isBuild, wearing()) }) : el('div', { className: 'tile empty', textContent: slot });
@@ -1301,7 +1314,6 @@ function locksOf(c, build) {
   return locks.get(key);
 }
 const lockIcon = on => {
-  const make = (tag, props) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in props) e.setAttribute(k, props[k]); return e; };
   const s = make('svg', { viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': 'true' });
   s.append(make('path', { d: on ? 'M5 7V5a3 3 0 0 1 6 0v2' : 'M5 7V4.500a3 3 0 0 1 5.800-1', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.800 }), make('rect', { x: 3, y: 7, width: 10, height: 7.500, rx: 1.500, fill: 'currentColor' }));
   return s;

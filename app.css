@@ -142,6 +142,12 @@ dialog .must { max-width: none; margin: 14px 0; }
 .stars { position: absolute; left: 0; right: 0; top: 0; padding: 4px 0 10px; font-size: 11px; line-height: 1.2; letter-spacing: -.02em; text-align: center; color: #ffd75e; text-shadow: 0 1px 2px #000; background: linear-gradient(rgb(0 0 0 / .6), transparent); }
 .level { position: absolute; right: 7px; bottom: 4px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000, 0 0 5px #000; }
 .gem { position: absolute; left: 8px; bottom: 9px; width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); background: var(--affinity, #777); box-shadow: 0 0 0 1.5px rgb(255 255 255 / .85), 0 1px 4px 1px #000; }
+.keepLock { position: absolute; right: 5%; top: 4%; width: clamp(14px, 20%, 28px); padding: 2px; border-radius: 6px; background: rgb(0 0 0 / .72); fill: var(--gold); }
+.keepLock .bow { fill: none; stroke: var(--gold); stroke-width: 2.6; }
+.keepLock.off { display: none; }
+.portrait .keepLock { top: 34px; } /* six stars need the whole width */
+#vaultNote { margin-bottom: 16px; }
+.member:has(> .off) .keepLock { top: 30px; } /* below the button that takes them out */
 .card i { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 2px 3px; font-style: normal; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: #ffe08a; background: linear-gradient(transparent, rgb(0 0 0 / .85)); }
 
 /* Builds */
