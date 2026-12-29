@@ -40,6 +40,23 @@ function ask(type, more = {}) {
   });
 }
 
+// ---- How many builds a search has scored: live while it runs, and on the result
+
+let tested = 0;
+const big = n => n < 1e6 ? count(n) : n < 1e9 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} million` : n < 1e12 ? `${(n / 1e9).toFixed(n < 1e10 ? 1 : 0)} billion` : `${(n / 1e12).toFixed(1)} trillion`;
+const testedText = () => tested ? `${big(tested)} builds tested so far` : 'Getting your gear ready...';
+function heardTested(n) { tested = n; for (const e of document.querySelectorAll('.tested span')) e.textContent = testedText(); }
+addEventListener('tested', e => heardTested(e.detail)); // from the app without a PC
+/** Nobody knows beforehand how many it takes, so the bar only says that it is working. */
+const testedBox = () => el('div', { className: 'tested' }, el('i'), el('span', { textContent: testedText() }));
+/** Shows it under a search button for as long as that search runs. */
+function testing(button, busy) {
+  const box = button.nextElementSibling?.classList.contains('tested') ? button.nextElementSibling : null;
+  if (!busy) box?.remove();
+  else if (!box) { tested = 0; button.after(testedBox()); }
+}
+const pickedFrom = n => n > 0 && el('p', { className: 'fine picked', textContent: `Picked from ${big(n)} builds.` });
+
 async function connect() {
   if (noPc) return;
   clearTimeout(retry);
@@ -60,6 +77,7 @@ async function connect() {
   };
   s.onmessage = m => {
     const reply = JSON.parse(m.data), w = waiting.get(reply.id);
+    if (reply.tested) { heardTested(reply.tested); return; }
     waiting.delete(reply.id);
     if (reply.ok) w?.resolve(reply.result); else w?.reject(new Error(reply.error));
   };
@@ -450,6 +468,7 @@ async function checkProven() {
       if (proven !== mine || stageMode !== 'proven' || $('stages').hidden) return;
       drawProven();
       const key = farmKey(f);
+      if (!farmPlans.has(key)) tested = 0;
       if (!farmPlans.has(key)) farmPlans.set(key, await ask('provenFarmer', { farmer: f.farmer, ...farmGear }));
     }
   } catch (e) { mine.error = e.message; }
@@ -477,6 +496,7 @@ function drawProven() {
     error && el('p', { className: 'error', textContent: error }),
     !list && !error && el('p', { className: 'soft', textContent: 'Looking through your champions...' }),
     next && !error && el('p', { className: 'soft', role: 'status', textContent: `Checking ${byId(next.champion)?.name ?? ''}...` }),
+    next && !error && testedBox(),
     list && !list.length && el('div', { className: 'info' }, el('b', { textContent: 'None of them yet' }), el('p', { textContent: 'No champion on this account is on the list. Farm it alone can still show who comes closest in any stage.' })),
     el('ul', { className: 'people' }, ...[...list ?? []].sort((a, b) => rank(a) - rank(b)).map(f => [f, byId(f.champion)]).filter(([, c]) => c).map(([f, c]) => {
       const p = plan(f), [look, word] = p ? farmStates[p.state] : [];
@@ -592,6 +612,7 @@ function whyThisTeam(t, names) {
 function drawBest() {
   const id = stageAt, t = dungeonTeams.find(x => x.stage === id), here = stageMode === 'team';
   $('bestFind').hidden = $('bestTeam').hidden = !here;
+  testing($('bestFind'), here && bestBusy);
   if (!here) return;
   $('bestFind').disabled = !!bestBusy;
   $('bestFind').classList.toggle('main', !t); // one main action at a time: with a team, that's putting it in Raid
@@ -603,6 +624,7 @@ function drawBest() {
   $('bestTeam').replaceChildren(...[
     ...!t ? [el('p', { className: 'soft', textContent: 'Starts from the team you have selected in Raid for this dungeon. It only suggests better gear, or other champions, when that looks clearly stronger.' }), el('div', { className: 'teamBar' }, equippedButton({ stage: id }))] : [
       status.syncedAt && new Date(t.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
+      pickedFrom(t.tested),
       quickNote(),
       favoriteNote(t),
       teamMins(t.members.map(m => m.build)),
@@ -660,6 +682,7 @@ function drawPvp() {
   $('pvpSide').replaceChildren(...[[false, 'Attack'], [true, 'Defense']].map(([d, text]) => toggle(text, pvpDefense === d, () => { pvpDefense = d; save('pvpDefense', d); $('pvpError').textContent = ''; drawPvp(); })));
   $('pvpFind').hidden = !ready;
   $('pvpFind').disabled = pvpBusy;
+  testing($('pvpFind'), pvpBusy);
   $('pvpFind').classList.toggle('main', !t);
   $('pvpFind').textContent = pvpBusy ? 'Finding your PvP team...' : t ? 'Find again' : `Find my best ${pvpDefense ? 'defense' : 'attack'} team`;
   if (!ready) { $('pvpWish').replaceChildren(el('p', { className: 'soft', textContent: 'Sync your account first. Then the app can pick a team from your champions.' }), syncButton()); $('pvpTeam').replaceChildren(); return; }
@@ -681,6 +704,7 @@ function pvpResult(t) {
   return [
     stale(t.gearFrom) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
     asked && el('p', { className: 'flag', textContent: 'You changed what you want. Find again to use it.' }),
+    pickedFrom(t.tested),
     quickNote(),
     teamMins(t.members.map(m => m.build)),
     poolFlag(t.members.map(m => m.build)),
@@ -826,10 +850,11 @@ function drawChampion() {
   $('sets').textContent = shown ? setsText(shown) : '';
 
   $('find').disabled = !!busy || /^#(stage|farm)$/.test(tab) && !areas.length;
+  testing($('find'), busy);
   $('find').textContent = busy ? `Searching: ${busy}...` : !tab ? 'Find all builds' : tab === '#farm' ? 'Find the fastest build' : tab === '#stage' ? (stageKind === 'solo' ? 'Check solo farming' : 'Find dungeon build')
     : build ? 'Search again' : `Find ${special[tab] ?? tab} build`;
 
-  $('flags').replaceChildren(...build ? flagsOf(build) : []);
+  $('flags').replaceChildren(...build ? [...flagsOf(build), pickedFrom(build.tested || build.combinations)].filter(Boolean) : []);
   const result = alone() && solo?.stage === tabStage() ? solo : null;
   $('solo').replaceChildren(...!result ? [] : [el('div', { className: 'info' },
     el('p', {}, el('b', { textContent: 'Now: ' }), verdict(result.now), `. ${soloText(result.now)}`),
@@ -867,7 +892,7 @@ function swapList(build) {
     el('ul', { className: 'swaps' }, ...swap.map(g => el('li', {}, item(g)))),
     ...raise.length ? [el('h2', { textContent: `Upgrade ${raise.length} ${raise.length === 1 ? 'piece' : 'pieces'} you're wearing` }), eventTip(), el('ul', { className: 'swaps' }, ...raise.map(g => el('li', {}, item(g))))] : [], silverNote(build.gear.map(g => g.upgrade).filter(Boolean))].filter(Boolean);
 }
-const searchNote = b => [`Checked ${count(b.combinations)} mixes${b.checkedEveryMix ? ', every useful one' : ' of the most promising gear'}${noPc && !b.checkedEveryMix ? ' with the quick search. The PC app looks deeper' : ''}.`, b.meetsMinimums && wantedText(b) && `Has at least ${wantedText(b)}.`, ...b.notes].filter(Boolean).join(' ');
+const searchNote = b => [`${b.checkedEveryMix ? 'Tested every useful mix of your gear' : 'Tested mixes of your most promising gear'}${noPc && !b.checkedEveryMix ? ' with the quick search. The PC app looks deeper' : ''}.`, b.meetsMinimums && wantedText(b) && `Has at least ${wantedText(b)}.`, ...b.notes].filter(Boolean).join(' ');
 
 const drawBoard = (gear, isBuild) => $('board').replaceChildren(...boardOf(current, gear, isBuild, () => worn));
 
@@ -1282,6 +1307,7 @@ function outlook(name, wanted, tops = {}, anyone = false) {
 /** Looks for gear that gives every stat the player chose. */
 async function findWanted() {
   const job = trial, short = (s, v) => `${statNames[s]} ${showStat(s, v)}`;
+  tested = 0;
   Object.assign(job, { busy: true, stat: null, note: '', error: '' });
   drawTrial();
   try {
@@ -1296,6 +1322,7 @@ async function findWanted() {
 async function raise(stat) {
   const job = trial, v = job.shown.stats[stat], raised = { ...job.raised, [stat]: Math.floor(v + Math.max(1, steps[stat](v))) };
   if (stat === 'CritRate') raised[stat] = Math.min(100, raised[stat]);
+  tested = 0;
   Object.assign(job, { busy: true, stat, note: '', error: '', met: undefined });
   drawTrial();
   try {
@@ -1319,6 +1346,7 @@ function drawTrial() {
     $('tryBody').replaceChildren(...[el('p', { className: 'soft', textContent: `The least ${c.name} should have. Leave the rest on Any. The small numbers are what this build gives.` }), trial.must, ...statSliders(trial.wanted, saved.stats), note && el('p', { className: 'flag', textContent: note }),
       Object.keys(trial.locked).length > 0 && el('p', { className: 'flag', textContent: `Locked: ${lockedText(trial.locked)}. These stay the same, or within 5% if there's no other way.` }),
       el('label', { className: 'switch' }, anyone, el('span', { textContent: 'Also use gear other champions are wearing' })), el('p', { className: 'fine', textContent: 'Champions set to Keep gear always keep theirs.' }), el('p', { className: 'error', textContent: error })].filter(Boolean));
+    if (busy) $('tryBody').append(testedBox());
     $('tryNo').textContent = 'Close';
     $('tryNo').disabled = $('tryYes').disabled = busy;
     return;
@@ -1328,6 +1356,7 @@ function drawTrial() {
     !busy && trial.met !== undefined && el('p', { className: `verdict ${trial.met ? 'Likely' : 'NotYet'}`, textContent: trial.met ? 'Possible! This gear reaches everything you asked for.' : trial.outlook.never ? 'Impossible combo.' : trial.certain ? 'Not possible with your gear yet.' : 'No combo found. I checked the most promising gear, not every mix.' }),
     !busy && trial.met === false && el('p', { className: 'info', textContent: trial.outlook.text }),
     trial.must,
+    busy && testedBox(),
     busy ? el('p', { textContent: trial.fitting || !stat ? 'Looking for gear...' : `Looking for gear with more ${statNames[stat]}...` }) : changed && el('div', { className: 'info trade' },
       el('p', {}, el('b', { className: 'up', textContent: 'You gain: ' }), list(true) || 'nothing'), el('p', {}, el('b', { className: 'down', textContent: 'You give up: ' }), list(false) || 'nothing')),
     !busy && !noPc && changed && swapsAny(shown) && el('button', { type: 'button', className: 'wide', textContent: 'Keep and send to Raid', onclick: sendTrial }),
@@ -1977,9 +2006,10 @@ function drawTeam(changing = false) {
       el('button', { type: 'button', textContent: '\u2191', ariaLabel: `Move ${c.name} up`, disabled: i === 0, onclick: () => move(s, i, -1) }),
       el('button', { type: 'button', textContent: '\u2193', ariaLabel: `Move ${c.name} down`, disabled: i === list.length - 1, onclick: () => move(s, i, 1) })))))));
   $('teamFind').disabled = teamBusy;
+  testing($('teamFind'), teamBusy);
   $('teamFind').textContent = teamBusy ? 'Finding gear...' : 'Find gear for the team';
   const result = changing ? null : teamBuilds.find(b => b.teamId === team.id), lead = result?.leaders?.find(l => l.areas.includes('Dungeons'))?.championId ?? result?.leaders?.[0]?.championId;
-  $('teamResult').replaceChildren(...!result ? [] : [el('h2', { textContent: 'Result' }),
+  $('teamResult').replaceChildren(...!result ? [] : [el('h2', { textContent: 'Result' }), pickedFrom(result.tested),
     result.leaders && el('div', { className: 'info' }, el('b', { textContent: 'Who should lead' }), ...result.leaders.length ? result.leaders.map(l =>
       el('p', {}, el('b', { textContent: byId(l.championId)?.name ?? '?' }), ` ${l.areas.length === allPlaces ? 'everywhere' : `in ${l.areas.join(', ')}`}. Aura: ${l.aura}`)) : [el('p', { textContent: 'Nobody on this team has an aura, so anyone can lead.' })],
       result.leaders.length > 0 && el('p', { className: 'fine', textContent: "The stats below don't include the aura." })),

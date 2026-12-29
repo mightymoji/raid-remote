@@ -463,12 +463,18 @@ dialog h2 { margin-top: 0; font-size: 20px; letter-spacing: -.01em; }
 }
 @media (min-width: 1180px) { .columns { grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); align-items: start; } }
 
+/* A search at work: how many builds it has scored */
+.tested { margin: 10px 0 4px; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; text-align: center; }
+.tested i { display: block; height: 3px; margin-bottom: 8px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent) 0 0 / 40% 100% no-repeat, var(--edge); }
+
 /* Motion: short, and only to show where something came from */
 @media (prefers-reduced-motion: no-preference) {
   main:not([hidden]) { animation: arrive .2s var(--ease); }
+  .tested i { animation: search 1.4s linear infinite; }
   dialog { transition: transform .26s var(--ease), opacity .2s; }
   @starting-style { dialog[open] { opacity: 0; transform: translateY(24px); } }
 }
+@keyframes search { from { background-position: -70% 0, 0 0; } to { background-position: 170% 0, 0 0; } }
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 

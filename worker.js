@@ -10,10 +10,12 @@ const start = (async () => {
   return Bridge;
 })();
 
-let last = Promise.resolve(); // one message at a time
+let last = Promise.resolve(), asking = 0; // one message at a time
+globalThis.tested = n => postMessage({ id: asking, tested: n });
 onmessage = ({ data: { id, message } }) => {
   last = last.then(async () => {
     try {
+      asking = id;
       const bridge = await start, reply = await bridge.Ask(JSON.stringify(message));
       const changed = bridge.Changed();
       if (changed.length) await files.put(changed.map(name => [name, bridge.Text(name)]));

@@ -8,7 +8,8 @@ const waiting = new Map();
 function ask(type, more = {}) {
   if (!worker) {
     worker = new Worker('worker.js', { type: 'module' });
-    worker.onmessage = ({ data: { id, reply } }) => {
+    worker.onmessage = ({ data: { id, reply, tested } }) => {
+      if (tested) { dispatchEvent(new CustomEvent('tested', { detail: tested })); return; }
       const w = waiting.get(id), r = JSON.parse(reply);
       waiting.delete(id);
       if (r.ok) w.resolve(r.result); else w.reject(new Error(r.error));
