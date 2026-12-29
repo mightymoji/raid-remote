@@ -116,6 +116,13 @@
   <div id="proven" hidden></div>
 </main>
 
+<main id="gear" hidden>
+  <h1>Gear cleanup</h1>
+  <p class="soft">Finds spare gear you can let go of, and pieces worth a try. It only advises: you upgrade and sell in Raid yourself.</p>
+  <p id="gearError" class="error" role="alert"></p>
+  <div id="gearPlan"></div>
+</main>
+
 <main id="teams" hidden>
   <header class="top">
     <h1>Teams</h1>
@@ -144,7 +151,7 @@
 
 <nav id="nav" aria-label="Pages" hidden>
   <a href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Champions</a><a href="#/stages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V10a8 8 0 0 1 16 0v11M4 21h16M9 21v-8M15 21v-8M4 13h16"/></svg>Dungeons</a>
-  <a href="#/teams"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 7.6-8 9-4.6-1.400-8-4.500-8-9V6zM9 12l2 2 4-4"/></svg>Teams</a><button id="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
+  <a href="#/teams"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 7.6-8 9-4.6-1.400-8-4.500-8-9V6zM9 12l2 2 4-4"/></svg>Teams</a><a href="#/gear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12l1 4-2 1v11H7V9L5 8zM10 4c0 1.500.9 2.500 2 2.500S14 5.500 14 4M10 13l1.500 1.500L14.500 11.500"/></svg>Gear</a><button id="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
 </nav>
 
 <dialog id="filterDialog" aria-labelledby="filterTitle">

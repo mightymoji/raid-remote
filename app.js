@@ -98,9 +98,9 @@ function fail(e) {
 // ---- Pages
 
 const show = id => { 
-  for (const p of ['pair', 'bring', 'list', 'champion', 'stages', 'teams', 'team']) $(p).hidden = p !== id;
+  for (const p of ['pair', 'bring', 'list', 'champion', 'stages', 'teams', 'team', 'gear']) $(p).hidden = p !== id;
   $('nav').hidden = id === 'pair' || id === 'bring';
-  const at = { list: 0, champion: 0, stages: 1, teams: 2, team: 2 }[id];
+  const at = { list: 0, champion: 0, stages: 1, teams: 2, team: 2, gear: 3 }[id];
   [...$('nav').children].forEach((a, i) => { if (i === at) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 };
 
@@ -113,6 +113,7 @@ function route() {
   const team = teams.find(t => `#/team/${t.id}` === location.hash);
   if (c) { show('champion'); openChampion(c); scrollTo(0, 0); }
   else if (location.hash === '#/stages') { show('stages'); drawStages(); scrollTo(0, 0); }
+  else if (location.hash === '#/gear') { show('gear'); openCleanup(); scrollTo(0, 0); }
   else if (team) { show('team'); openTeam(team); scrollTo(0, 0); }
   else if (/^#\/teams?/.test(location.hash)) { show('teams'); drawTeams(); scrollTo(0, 0); }
   else { const back = $('list').hidden; show('list'); drawList(); if (back) scrollTo(0, scroll); }
@@ -265,7 +266,7 @@ function item(g) {
   return tint(el('div', { className: 'item' }, tile(g), el('div', {},
     el('b', { textContent: `${g.slot}: ${setName(g)} +${g.level}` }),
     el('span', { className: 'rarity', textContent: `${g.rank} stars, ${g.rarity}` }),
-    main && el('strong', { textContent: main }), subs.length && el('span', { textContent: subs.join(', ') }),
+    main && el('strong', { textContent: main }), subs.length > 0 && el('span', { textContent: subs.join(', ') }),
     g.fromChampion && el('span', { className: 'flag', textContent: `${subs.length ? '. ' : ''}Worn by ${g.fromChampion}` }),
     g.upgrade && el('span', { className: 'upgrade', textContent: `Upgrade to +${g.upgrade.level}: ${g.upgrade.main}${g.upgrade.silver != null ? `, about ${silver(g.upgrade.silver)} silver` : ''}` }))), g);
 }
@@ -1227,6 +1228,48 @@ async function findBuild() {
   busy = '';
   if (current) drawChampion();
   if (current === c) $('findError').textContent = problem;
+}
+
+// ---- Gear cleanup: what to keep, roll or sell. Advice only.
+
+let cleanup = null, cleanSlot = '';
+async function openCleanup() {
+  $('gearError').textContent = '';
+  if (cleanup) drawCleanup();
+  try { cleanup = await ask('cleanup'); } catch (e) { $('gearError').textContent = e.message; return; }
+  drawCleanup();
+}
+async function cleanAction(type, more) {
+  $('gearError').textContent = '';
+  try { cleanup = await ask(type, more); drawCleanup(); } catch (e) { $('gearError').textContent = e.message; }
+}
+function drawCleanup() {
+  const { ready, total, inUse, keep, roll, sell, kept } = cleanup;
+  if (!ready) {
+    $('gearPlan').replaceChildren(el('div', { className: 'info' }, el('b', { textContent: 'Sync once more first' }), el('p', { textContent: "This needs to know which pieces are in your presets in Raid, so it never suggests selling those. Your last sync didn't read them yet." })));
+    return;
+  }
+  const found = slots.filter(s => sell.some(x => x.gear.slot === s));
+  if (!found.includes(cleanSlot)) cleanSlot = '';
+  const shown = sell.filter(x => !cleanSlot || x.gear.slot === cleanSlot), worth = shown.reduce((a, x) => a + (x.silver ?? 0), 0);
+  const row = (x, extra) => el('li', {}, item(x.gear), el('div', { className: 'spareWhy' }, el('p', { textContent: x.why }), extra));
+  $('gearPlan').replaceChildren(...[
+    el('div', { className: 'info facts cleanFacts' }, ...[['Total', total], ['In use', inUse], ['Keep', keep], ['Roll first', roll.length], ['Could sell', sell.length]].map(([name, n]) => el('span', {}, el('small', { textContent: `${name} ` }), count(n)))),
+    el('p', { className: 'fine', textContent: 'In use means worn, in a preset in Raid, or in a build, team or favorite saved here. Those are never suggested, and neither are your best spare pieces for each kind of champion.' }),
+    roll.length > 0 && el('h2', { textContent: 'Roll to +8, then decide' }),
+    roll.length > 0 && el('p', { className: 'soft', textContent: 'Promising pieces, best first. Upgrade one to +8 in Raid, then sync. This page then says whether its rolls were good enough.' }),
+    roll.length > 0 && eventTip(),
+    roll.length > 0 && el('ul', { className: 'swaps spare' }, ...roll.map(x => row(x))),
+    roll.length > 0 && silverNote(roll.map(x => ({ silver: x.silver }))),
+    el('h2', { textContent: 'You could probably sell' }),
+    !sell.length && el('p', { className: 'soft', textContent: 'Nothing right now. Your spare gear is worth keeping.' }),
+    sell.length > 0 && el('p', { className: 'soft', textContent: "Selling can't be undone, so look at each piece first. Tap Keep this if you disagree." }),
+    sell.length > 0 && el('div', { className: 'chips cleanSlots', role: 'group', ariaLabel: 'Slot' }, ...['', ...found].map(s => toggle(s ? `${s} ${sell.filter(x => x.gear.slot === s).length}` : `All ${sell.length}`, cleanSlot === s, () => { cleanSlot = s; drawCleanup(); }))),
+    worth > 0 && el('p', { className: 'silver' }, el('b', { textContent: `About ${silver(worth)} silver` }), ` for ${shown.length === 1 ? 'this piece' : `these ${shown.length} pieces`}.`),
+    sell.length > 0 && el('ul', { className: 'swaps spare' }, ...shown.map(x => row(x, el('div', { className: 'spareFoot' }, el('span', { textContent: x.silver != null ? `Sells for ${count(x.silver)}` : '' }), el('button', { type: 'button', textContent: 'Keep this', onclick: () => cleanAction('keepPiece', { gear: x.gear.gearId, keep: true }) }))))),
+    kept.length > 0 && el('div', { className: 'info keptNote' }, el('span', { textContent: `You chose to keep ${kept.length} ${kept.length === 1 ? 'piece' : 'pieces'}.` }), el('button', { type: 'button', textContent: 'Judge them again', onclick: () => cleanAction('forgetKept') })),
+    el('p', { className: 'fine', textContent: "The advice is this app's own judgement of how well stats, set and main stat fit together. It doesn't know what you're planning." }),
+  ].filter(Boolean));
 }
 
 // ---- Teams

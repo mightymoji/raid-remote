@@ -208,6 +208,16 @@ select { appearance: none; -webkit-appearance: none; padding-right: 34px; text-o
 .person .faces { display: flex; gap: 6px; margin-top: 8px; }
 .person.wideFaces { grid-template-columns: 1fr; padding: 14px; }
 
+.cleanFacts { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 10px; }
+.cleanSlots { margin: 12px 0 4px; }
+#gearPlan .spare { margin-top: 14px; }
+.spare > li { border: 1px solid var(--line); border-radius: var(--r2); background: var(--panel); overflow: hidden; }
+.spare > li > .item { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.spareWhy { padding: 0 12px 12px 90px; font-size: 14px; color: var(--soft); }
+.spareWhy p { margin: 0; }
+.spareFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.spareFoot button { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.keptNote { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
 .farmGear { display: grid; gap: 2px 28px; margin: 6px 0 16px; }
 .farmGear .switch { width: 100%; max-width: none; margin: 0; }
 .switch:has(input:disabled) { opacity: .45; cursor: default; }
