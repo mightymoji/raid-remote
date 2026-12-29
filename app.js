@@ -335,7 +335,7 @@ function showStage() {
   $('stageInfo').replaceChildren(el('div', { className: 'info' },
     el('b', { textContent: `${info.enemy}, ${info.affinity}` }),
     el('div', { className: 'facts' }, ...['Health', 'Attack', 'Defense', 'Speed', 'Resistance'].map(s => el('span', { textContent: `${statNames[s]} ${count(info.stats[s])}` }))),
-    el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.${alone ? " These are estimates: passives, poison and burns aren't counted." : ''}` })));
+    el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.${alone ? " These are estimates: most passives aren't counted." : ''}` })));
   const rows = (list ?? []).map(x => ({ c: champions.find(c => c.id === x.champion), now: x.now, best: best.get(x.champion) })).filter(x => x.c)
     .sort((a, b) => better(a.best ?? a.now, b.best ?? b.now) || b.c.damage - a.c.damage).slice(0, 40);
   $('farmers').replaceChildren(...rows.map(x => el('li', {}, tint(el('button', { type: 'button', className: 'person', onclick: () => { tab = '#stage'; stageKind = 'solo'; keepTab = true; openPage(`#/champion/${x.c.id}`); } },
@@ -505,7 +505,7 @@ function readyBox(t) {
     r.now !== 'Likely' && r.first.length > 0 && eventTip(),
     r.now !== 'Likely' && r.first.length > 0 && el('h3', { textContent: 'Upgrade these first' }),
     r.now !== 'Likely' && r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`))),
-    el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count poison, shields, masteries in battle or some boss rules." }));
+    el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count most passives or some boss rules." }));
 }
 
 /** Old, or from before leaders were read. */
@@ -595,7 +595,7 @@ function drawChampion() {
     el('p', {}, el('b', { textContent: 'Now: ' }), verdict(result.now), `. ${soloText(result.now)}`),
     result.best && el('p', {}, el('b', { textContent: 'With this gear: ' }), verdict(result.best), `. ${soloText(result.best)}`),
     result.now.bossRules?.length > 0 && el('p', { className: 'fine', textContent: `The boss has rules this can't count (${result.now.bossRules.join(', ')}), so it never says Likely here.` }),
-    el('p', { className: 'fine', textContent: "An estimate with average luck. Passives, poison, burns and shields aren't counted." }))]);
+    el('p', { className: 'fine', textContent: "An estimate with average luck. Most passives aren't counted." }))]);
 
   const place = build && { goal: build.goal }, c = current, done = b => { builds = builds.map(x => x.goal === b.goal ? b : x); if (current === c) drawChampion(); };
   const stats = build ? statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)) : worn && !tab ? statsTable(worn.stats) : null;
@@ -883,7 +883,7 @@ function gaugeBox(ids, builds, first = '') {
       el('ul', {}, ...can.map(x => el('li', {}, el('span', { textContent: name(x) }),
         el('span', {}, el('b', { textContent: far(x.now) }), x.now.maybe > (x.now.likely ?? 0) && el('small', { textContent: `, maybe ${x.now.maybe}` }), x.geared && x.geared.likely !== x.now.likely && el('span', { className: 'gain', textContent: ` \u2192 ${far(x.geared)}` }))))),
       none.length > 0 && el('p', { className: 'soft', textContent: `Not yet: ${none.map(name).join('; ')}.` }),
-      el('p', { className: 'fine', textContent: "An estimate. It can't count poison, shields or some boss rules, so go up one stage at a time." }));
+      el('p', { className: 'fine', textContent: "An estimate. It can't count most passives or some boss rules, so go up one stage at a time." }));
   }).catch(e => { gauges.delete(key); box.replaceChildren(el('p', { className: 'error', textContent: e.message })); });
   return box;
 }
