@@ -212,10 +212,14 @@ function drawFilter() {
   for (const c of champions) for (const e of c.effects) number.set(`${e.kind}:${e.name}`, (number.get(`${e.kind}:${e.name}`) ?? 0) + 1);
   $('effects').replaceChildren(...Object.entries(kinds).flatMap(([kind, title]) => {
     const list = [...number].filter(([k]) => k.startsWith(`${kind}:`)).map(([k, n]) => [k.slice(kind.length + 1), n]).sort((a, b) => a[0].localeCompare(b[0]));
-    return list.length ? [el('h3', { textContent: title }), el('div', { className: 'chips small' }, ...list.map(([name, n]) => toggle(`${name} (${n})`, filter.effects.includes(name), () => {
-      filter.effects = filter.effects.includes(name) ? filter.effects.filter(e => e !== name) : [...filter.effects, name];
-      drawFilter();
-    })))] : [];
+    return list.length ? [el('h3', { textContent: title }), el('div', { className: 'chips small' }, ...list.map(([name, n]) => {
+      const b = toggle(`${name} (${n})`, filter.effects.includes(name), () => {
+        filter.effects = filter.effects.includes(name) ? filter.effects.filter(e => e !== name) : [...filter.effects, name];
+        drawFilter();
+      });
+      if (kind === 'Buff' || kind === 'Debuff') b.prepend(picture(`effect-${name.replace(/[^A-Za-z]/g, '')}`)); // Raid has no icons for the others
+      return b;
+    }))] : [];
   }));
   countFilter();
 }
@@ -854,20 +858,28 @@ function openSend(c, build, preset) {
   drawSend();
   $('sendDialog').showModal();
 }
+/** One piece, opened in Raid. Asks first only while Send to Raid is off. */
+function openInRaid(x) {
+  sending = { piece: x, state: 'ask' };
+  drawSend();
+  $('sendDialog').showModal();
+  if (choices.sendToRaid) send();
+}
 function drawSend(status) {
-  const { c, state } = sending, off = !choices.sendToRaid, say = (...lines) => $('sendBody').replaceChildren(...lines.map(textContent => el('p', { textContent })));
-  if (state === 'ask') say(`Your PC taps through Raid and puts this gear on ${c.name} in the Fitting Room, as a preview. It never saves, equips or sells. You decide that in Raid.`,
+  const { c, piece, state } = sending, off = !choices.sendToRaid, say = (...lines) => $('sendBody').replaceChildren(...lines.map(textContent => el('p', { textContent })));
+  $('sendTitle').textContent = piece ? 'Open in Raid' : 'Send to Raid';
+  if (state === 'ask') say(piece ? 'Your PC taps through Raid and opens this piece, where its Equip and Upgrade buttons are. It never presses those, and never sells.' : `Your PC taps through Raid and puts this gear on ${c.name} in the Fitting Room, as a preview. It never saves, equips or sells. You decide that in Raid.`,
     ...off ? ["Plarium's rules don't allow using the game by other means than normal play, and Plarium decides what counts. This could get your account banned, so only turn it on if you accept that."] : [],
     'Open the Champions screen in Raid on the PC first, and leave the mouse alone while it works. Moving the mouse stops it.');
-  else say(status?.text ?? 'Starting', ...status?.skipped ?? [], ...state === 'done' ? [`Don't want it to be permanent? Save it there as a preset, for example "${sending.preset}". To switch back later, save what ${c.name} wears now too.`] : []);
-  $('instantRow').hidden = state !== 'ask';
-  $('instantNote').hidden = state !== 'ask' || !$('instant').checked;
+  else say(status?.text ?? 'Starting', ...status?.skipped ?? [], ...state === 'done' && !piece ? [`Don't want it to be permanent? Save it there as a preset, for example "${sending.preset}". To switch back later, save what ${c.name} wears now too.`] : []);
+  $('instantRow').hidden = state !== 'ask' || !!piece;
+  $('instantNote').hidden = state !== 'ask' || !!piece || !$('instant').checked;
   $('sendBar').hidden = state !== 'busy';
   if (status?.steps) { $('sendBar').max = status.steps; $('sendBar').value = status.step; } else $('sendBar').removeAttribute('value');
   $('sendNo').hidden = state === 'busy';
   $('sendNo').textContent = state === 'ask' ? 'Cancel' : 'Close';
   $('sendYes').hidden = state === 'done';
-  $('sendYes').textContent = state === 'ask' ? (off ? 'Turn on and send' : 'Send') : state === 'busy' ? 'Stop' : 'Try again';
+  $('sendYes').textContent = state === 'ask' ? off ? (piece ? 'Turn on and open' : 'Turn on and send') : 'Send' : state === 'busy' ? 'Stop' : 'Try again';
   $('sendOff').hidden = off || state === 'busy';
 }
 async function send() {
@@ -876,9 +888,9 @@ async function send() {
   drawSend();
   let status;
   try {
-    const instant = $('instant').checked;
+    const instant = job.piece ? choices.instant : $('instant').checked;
     if (!choices.sendToRaid || choices.instant !== instant) choices = await ask('saveChoices', { choices: { ...choices, sendToRaid: true, instant } });
-    status = await ask('sendGear', { champion: job.c.id, gear: job.build.gear.map(g => g.gearId) });
+    status = job.piece ? await ask('showPiece', { gear: job.piece.gear.gearId }) : await ask('sendGear', { champion: job.c.id, gear: job.build.gear.map(g => g.gearId) });
     while (status.running) {
       if (sending === job) drawSend(status);
       await new Promise(r => setTimeout(r, 400));
@@ -1240,6 +1252,7 @@ async function openCleanup() {
   drawCleanup();
 }
 addEventListener('scroll', () => $('gearTools').classList.toggle('over', $('gearTools').getBoundingClientRect().top <= 0), { passive: true });
+const openInRaidReady = false; // until it's been tried in Raid itself
 const forSlot = list => list.filter(x => !cleanSlot || x.gear.slot === cleanSlot);
 const pieces = n => `${count(n)} ${n === 1 ? 'piece' : 'pieces'}`;
 function drawCleanup() {
@@ -1285,6 +1298,7 @@ function openSpare(x, error = '') {
     item(x.gear),
     el('h3', { textContent: selling ? 'Why sell it' : 'Why roll it' }), el('p', { textContent: x.why }),
     selling && x.silver != null && el('p', { className: 'soft', textContent: `Sells for ${count(x.silver)} silver. Selling can't be undone.` }),
+    openInRaidReady && (noPc ? pcButton('Open in Raid') : el('button', { type: 'button', className: 'wide main', textContent: 'Open in Raid', onclick: () => openInRaid(x) })),
     selling && el('button', { type: 'button', className: 'wide', textContent: 'Keep this piece', onclick: async e => {
       e.target.disabled = true;
       try { cleanup = await ask('keepPiece', { gear: x.gear.gearId, keep: true }); } catch (err) { if ($('spareDialog').open && spareAt === x.gear.gearId) openSpare(x, err.message); return; }
