@@ -409,7 +409,7 @@ function equippedButton(t) {
     favoriteTeams = await ask('favoriteTeams');
     [equippedAt, keptFavorite] = [t.stage, 0];
   });
-  b.title = 'Makes this team your favorite, in the gear these champions had on at your last sync';
+  b.title = 'Makes the team you have selected in Raid for this dungeon your favorite, in the gear they had on at your last sync';
   return b;
 }
 function deleteButton(stage, name) {
@@ -438,12 +438,23 @@ let keptFavorite = 0; // the stage where the last search found nothing stronger 
 function favoriteNote(t) {
   const favorite = favoriteOf(t.stage);
   if (!favorite) return null;
-  if (gearKey(favorite) === gearKey(t)) return el('p', { className: 'soft', textContent: equippedAt === t.stage ? 'Your favorite is now this team in the gear it had on at your last sync. Changed gear since then? Sync, then tap Favorite equipped again.' : keptFavorite === t.stage ? 'Nothing clearly stronger found, so your favorite stays.' : 'Your favorite. It stays, unless a search finds a team that looks clearly stronger.' });
+  if (gearKey(favorite) === gearKey(t)) return el('p', { className: 'soft', textContent: equippedAt === t.stage ? 'Your favorite is now the team and gear you had in Raid at your last sync. Changed something since then? Sync, then tap Favorite equipped again.' : keptFavorite === t.stage ? 'Nothing clearly stronger found, so your favorite stays.' : 'Your favorite. It stays, unless a search finds a team that looks clearly stronger.' });
   if (t.favoriteGone) return el('p', { className: 'flag', textContent: "Your favorite can't be used any more, because a champion or some of its gear is gone. This is a new suggestion." });
   const much = t.overFavorite >= 1 ? 'more than twice as strong as' : `about ${Math.round(t.overFavorite * 100)}% stronger than`;
   return el('div', { className: 'info' }, el('b', { textContent: t.overFavorite ? `Looks ${much} your favorite` : 'Not your favorite team' }),
     el('p', { textContent: t.overFavorite ? "By this app's estimate. Star it to make it your new favorite, or go back." : 'Star it to make it your new favorite, or go back.' }),
     el('button', { type: 'button', textContent: 'Back to my favorite', onclick: () => teamAction(async () => { const back = await ask('useFavorite', { stage: t.stage }); dungeonTeams = [...dungeonTeams.filter(x => x.stage !== t.stage), back]; }) }));
+}
+
+/** How the team shown compares to the one selected in Raid for this dungeon. */
+function whyThisTeam(t, names) {
+  const mine = t.raidTeam, now = t.members.map(m => m.championId), worn = t.members.every(m => m.source === 'Worn'), more = `about ${Math.round(t.overWorn * 100)}% stronger`;
+  if (!mine) return el('p', { className: 'soft', textContent: t.overWorn ? `Looks ${more} here than your best team in the gear you have on.` : worn ? 'The strongest team it found, in the gear you have on now. No change looks clearly better.' : '' });
+  const out = mine.filter(id => !now.includes(id)), add = now.filter(id => !mine.includes(id));
+  const [title, text] = !out.length && !add.length
+    ? worn ? ['Your team in Raid', 'This is the team you have selected in Raid for this dungeon, in the gear they wear now.' + (t.overWorn ? '' : ' No change looks clearly better.')] : ['Your team in Raid, with better gear', t.overWorn ? `Looks ${more} than in the gear they wear now.` : 'The same champions you have selected in Raid for this dungeon.']
+    : ['Different from your team in Raid', `${add.length ? `Adds ${names(add)}` : ''}${out.length ? `${add.length ? ' for' : 'Leaves out'} ${names(out)}` : ''}.${t.overWorn ? ` Looks ${more} than your team as it is now.` : ''}`];
+  return el('div', { className: 'info' }, el('b', { textContent: title }), el('p', { textContent: text }));
 }
 
 function drawBest() {
@@ -457,12 +468,12 @@ function drawBest() {
   const others = [...dungeonTeams, ...favoriteTeams.filter(f => !dungeonTeams.some(x => x.stage === f.stage))].filter(x => x.stage !== id).toReversed().map(x => favoriteOf(x.stage) ?? x).sort((a, b) => !!favoriteOf(b.stage) - !!favoriteOf(a.stage));
   const starred = t && favoriteOf(id) && gearKey(favoriteOf(id)) === gearKey(t);
   $('bestTeam').replaceChildren(...[
-    ...!t ? [el('p', { className: 'soft', textContent: "Picks from every champion you own by what this boss needs, then finds their gear. It keeps gear that's already good enough." })] : [
+    ...!t ? [el('p', { className: 'soft', textContent: 'Starts from the team you have selected in Raid for this dungeon. It only suggests better gear, or other champions, when that looks clearly stronger.' }), el('div', { className: 'teamBar' }, equippedButton({ stage: id }))] : [
       status.syncedAt && new Date(t.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
       el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, 'Favorite'), equippedButton(t), deleteButton(id, t.name)),
       favoriteNote(t),
+      whyThisTeam(t, names),
       el('div', { className: 'members' }, ...t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('div', { className: 'member' }, crown(c, t.leaders?.[0]), card(c, () => openBuild(t.members.map(x => x.build), m.championId, t.name, { dungeon: id }, t.leaders?.[0])), sourceTag(m)))),
-      el('p', { className: 'soft', textContent: t.overWorn ? `Looks about ${Math.round(t.overWorn * 100)}% stronger here than your best team in the gear you have on.` : t.members.every(m => m.source === 'Worn') ? 'The strongest team it found, in the gear you have on now. No change looks clearly better.' : '' }),
       targetBox(t),
       el('p', { className: 'soft', textContent: 'Tap a champion to see their gear, or to choose the stats you want for them.' }),
       readyBox(t),
