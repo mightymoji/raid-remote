@@ -277,3 +277,10 @@ body::before { content: ""; position: fixed; z-index: 2; inset: 0 0 auto; height
 .homeList { margin: 0; padding-left: 22px; }
 .homeList li { padding: 4px 0; }
 .addHome { margin-top: 20px; }
+.homeNote { margin: 12px 0 0; color: var(--soft); font-size: 14px; }
+.corner { flex: none; display: flex; flex-direction: row-reverse; gap: 8px; }
+#sendSpot:empty { display: none; }
+@media (max-width: 599px) { .corner { flex-direction: column; } .corner button { width: 100%; } #champion > .top { align-items: flex-start; } }
+.buildHead { position: sticky; z-index: 3; top: -18px; display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 68px; margin: -18px -18px 0; padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.buildHead h2 { margin: 0; }
+.buildHead button { flex: none; }

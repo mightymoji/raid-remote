@@ -136,9 +136,18 @@ function takeCode() {
 takeCode();
 addEventListener('hashchange', takeCode);
 
+/** 'iphone', 'ipad' or ''. Either one calls itself a Mac when it asks for desktop websites; then only the screen tells them apart. */
+function appleKind() {
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return 'iphone';
+  if (/iPad/.test(ua)) return 'ipad';
+  if (!/Mac/.test(ua) || navigator.maxTouchPoints < 2) return '';
+  return Math.min(screen.width, screen.height) < 600 ? 'iphone' : 'ipad';
+}
+
 /** Steps for this phone, unless the app is already opened from the Home Screen. */
 {
-  const ua = navigator.userAgent, apple = /iPhone/.test(ua) ? 'iphone' : /iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1) ? 'ipad' : '';
+  const ua = navigator.userAgent, apple = appleKind();
   const kind = apple || (/Android/.test(ua) ? (/SamsungBrowser|SM-/.test(ua) || picked === 'Samsung Galaxy' ? 'galaxy' : 'android') : '');
   const open = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   for (const box of document.querySelectorAll('.addHome')) {
@@ -151,7 +160,7 @@ $('pairForm').onsubmit = async e => {
   e.preventDefault();
   $('pairError').textContent = '';
   try {
-    const device = /iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? picked || (/Mobile/.test(navigator.userAgent) ? 'Android phone' : 'Android tablet') : /Windows/.test(navigator.userAgent) ? 'Windows computer' : /Mac/.test(navigator.userAgent) ? 'Mac' : 'Browser';
+    const device = { iphone: 'iPhone', ipad: 'iPad' }[appleKind()] ?? (/Android/.test(navigator.userAgent) ? picked || (/Mobile/.test(navigator.userAgent) ? 'Android phone' : 'Android tablet') : /Windows/.test(navigator.userAgent) ? 'Windows computer' : /Mac/.test(navigator.userAgent) ? 'Mac' : 'Browser');
     const r = await fetch('pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('code').value, device }) });
     if (!r.ok) throw new Error((await r.json()).error);
     $('code').value = '';
@@ -514,7 +523,8 @@ function drawChampion() {
   const stats = build ? statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)) : worn && !tab ? statsTable(worn.stats) : null;
   $('statsTitle').hidden = $('stats').hidden = !stats;
   if (stats) { $('stats').className = stats.className; $('stats').replaceChildren(...stats.childNodes); }
-  $('swaps').replaceChildren(...build ? [raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), ...swapList(build), sendButton(current, build)].filter(Boolean) : []);
+  $('swaps').replaceChildren(...build ? [raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), ...swapList(build), sendNeedsPc(build)].filter(Boolean) : []);
+  $('sendSpot').replaceChildren(...[build && sendButton(c, build)].filter(Boolean));
   $('skills').replaceChildren(...tab ? [] : [el('h2', { textContent: 'Skills' }), el('div', { className: 'info' }, ...current.skills.map(k => el('div', { className: 'skill' },
     el('b', { textContent: k.cooldown ? `${k.name} (${k.cooldown}-turn cooldown)` : k.name }), k.text)),
     ...(current.auras ?? []).map(a => el('div', { className: 'skill' }, el('b', { textContent: 'Aura, when leading' }), a)))]);
@@ -572,12 +582,12 @@ async function drawBuild() {
     } catch { /* the next load has it */ }
   };
   $('buildSheet').replaceChildren(
-    el('h2', { id: 'buildName', textContent: c.name }),
+    el('div', { className: 'buildHead' }, ...[el('h2', { id: 'buildName', textContent: c.name }), sendButton(c, build)].filter(Boolean)),
     el('p', { className: 'soft', textContent: `${title}${leader?.championId === c.id ? ', Leader' : ''}. ${swaps ? `Swap ${swaps} of ${build.gear.length} pieces.` : 'Already wearing this gear.'}` }),
     ...flagsOf(build),
     el('div', { className: 'board' }, ...boardOf(c, build.gear, true, () => wearing)),
     el('p', { className: 'sets', textContent: build.sets.length ? `Sets: ${build.sets.join(', ')}` : 'No complete sets' }),
-    ...[statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), ...swapList(build), sendButton(c, build)].filter(Boolean),
+    ...[statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)), raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), ...swapList(build), sendNeedsPc(build)].filter(Boolean),
     el('button', { type: 'button', className: 'wide', textContent: `Open ${c.name}'s page`, onclick: () => { $('buildDialog').close(); openPage(`#/champion/${c.id}`); } }));
   $('buildDialog').scrollTop = 0;
   $('buildPrev').disabled = at === 0;
@@ -593,7 +603,10 @@ let sending = null;
 /** A button only the PC can answer, greyed out in the app without it. */
 const pcButton = text => el('div', { className: 'needsPc' }, el('button', { type: 'button', className: 'wide', textContent: text, disabled: true }),
   el('p', { className: 'soft', textContent: 'Needs your PC. Use the app from your PC on home Wi-Fi for this.' }));
-const sendButton = (c, build) => build.gear.some(g => !g.alreadyOn) && (noPc ? pcButton('Send to Raid') : el('button', { type: 'button', className: 'main wide', textContent: 'Send to Raid', onclick: () => openSend(c, build) }));
+const swapsAny = build => build.gear.some(g => !g.alreadyOn);
+/** Top right, so there's no need to scroll for it. */
+const sendButton = (c, build) => !noPc && swapsAny(build) && el('button', { type: 'button', className: 'main', textContent: 'Send to Raid', onclick: () => openSend(c, build) });
+const sendNeedsPc = build => noPc && swapsAny(build) && pcButton('Send to Raid');
 function openSend(c, build) {
   sending = { c, build, state: 'ask' };
   $('instant').checked = choices.instant;

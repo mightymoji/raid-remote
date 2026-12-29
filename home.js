@@ -12,7 +12,7 @@ function homeSteps(device, app) {
   const done = `Tap *Add*, then open *${name}* from your Home screen. ${app === 'go' ? 'An account you already brought over is there too.' : "There's no need to connect again."}`;
   const missing = "Don't see it there? Look in your list of all apps, and drag it to your Home screen.";
   return {
-    iphone: ['In Safari, tap *Share*, the square with an arrow. If you don\'t see it, tap the *three dots* next to the address first.', add, again],
+    iphone: ['In Safari, tap *Share*, the square with an arrow. If you don\'t see it, hold your finger on the *address bar*, or tap the *three dots* next to it, then choose *Share*.', add, again],
     ipad: ['In Safari, tap *Share* at the top right, the square with an arrow.', add, again],
     pixel: [chrome, done, missing],
     galaxy: ['In Samsung Internet, tap the *three lines* at the bottom right, then *Add page to*, then *Home screen*. In Chrome, tap the *three dots*, then *Add to Home screen*.', done, missing],
@@ -26,4 +26,7 @@ function drawHomeSteps(list, device, app) {
     li.append(...s.split('*').map((t, i) => { if (i % 2 === 0) return t; const b = document.createElement('b'); b.textContent = t; return b; }));
     return li;
   }));
+  let note = list.nextElementSibling;
+  if (!note?.classList.contains('homeNote')) { note = document.createElement('p'); note.className = 'homeNote'; list.after(note); }
+  note.textContent = "Use a normal tab. Private or incognito tabs may not let you add it, and they forget everything when you close them.";
 }
