@@ -299,13 +299,30 @@ function picture(name) {
   const src = `picture/${encodeURIComponent(name)}?2`;
   let tries = 0;
   // The PC may still be copying it, or the connection dropped for a moment.
-  return el('img', { src, alt: '', loading: 'lazy', onload: e => { e.target.style.visibility = ''; }, onerror: e => {
-    const img = e.target, wait = [2, 8, 32][tries++];
-    if (!wait) { img.parentElement?.classList.add('noPicture'); img.remove(); return; }
+  const again = img => { img.loading = 'eager'; img.src = `${src}&try=${++tries}`; };
+  return el('img', { src, alt: '', loading: 'lazy', onload: e => {
+    e.target.style.visibility = e.target.style.display = '';
+    e.target.parentElement?.classList.remove('noPicture');
+  }, onerror: e => {
+    const img = e.target, wait = [2, 8, 32][tries];
     img.style.visibility = 'hidden';
-    setTimeout(() => { if (img.isConnected) img.src = `${src}&try=${tries}`; }, wait * 1000);
+    if (wait) { setTimeout(() => { if (img.isConnected) again(img); }, wait * 1000); return; }
+    img.style.display = 'none';
+    img.parentElement?.classList.add('noPicture');
+    lostPictures.set(img, again);
   } });
 }
+/** Pictures that never came. They get another try every minute, and when you come back to the page. */
+const lostPictures = new Map();
+function findPictures() {
+  if (document.hidden) return;
+  const all = [...lostPictures];
+  lostPictures.clear();
+  for (const [img, again] of all) if (img.isConnected) again(img);
+}
+setInterval(findPictures, 60000);
+document.addEventListener('visibilitychange', findPictures);
+addEventListener('online', findPictures);
 /** Colors the frame by rarity and affinity. */
 function tint(e, x) {
   if (/^\w+$/.test(x.rarity ?? '')) e.style.setProperty('--rarity', `var(--${x.rarity})`);
