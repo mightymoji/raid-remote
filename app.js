@@ -1698,10 +1698,12 @@ function drawEvents() {
   const fold = (key, title, list) => { if (!list.length) return false; const d = el('details', { className: 'eventFold', open: saved(key, false), ontoggle: () => save(key, d.open) }, el('summary', { textContent: title }), ...list); return d; };
   $('eventsPage').replaceChildren(...[
     el('div', { className: 'info keptNote eventSync' }, el('span', { textContent: `Your points and champions from ${when(page.syncedAt)}.` }), syncButton()),
+    ...timelineBox(page),
     el('h2', { textContent: 'Fusions' }),
     ...limited.map(f => fusionBox(f, page)),
     !limited.length && el('p', { className: 'soft', textContent: 'No limited-time fusion was in Raid at your last sync. Sync again when a new one starts.' }),
     ...page.fragments.map(fragmentBox),
+    ...mercyBox(page),
     fold('foldAlways', `Always available (${always.length})`, always.map(f => fusionBox(f, page))),
     now.length > 0 && el('h2', { textContent: 'On now' }), now.length > 0 && el('div', { className: 'eventGrid' }, ...now.map(v => eventBox(v, page))),
     next.length > 0 && el('h2', { textContent: 'Coming up' }), next.length > 0 && el('div', { className: 'eventGrid' }, ...next.map(v => eventBox(v, page))),
@@ -1710,7 +1712,88 @@ function drawEvents() {
     el('details', { className: 'cleanHow' }, el('summary', { textContent: 'How this works' }),
       el('p', { textContent: "Champions, prices, points and drop chances are Raid's own. What it all costs is worked out from those with average luck, so your runs and upgrades will come out higher or lower." }),
       el('p', { textContent: `Energy for levels is counted ${page.levelStage ? `at ${page.levelStage}, the best XP for its energy you've beaten,` : 'once you have beaten a campaign stage,'} with three champions to level up and no XP boost. Champions you feed to rank others up aren't counted.` }),
-      el('p', { textContent: 'Raid announces events a few days ahead at most, so more of them may still come for a fusion.' }))].filter(Boolean));
+      el('p', { textContent: page.timeline?.full ? "The timeline's dates come from Plarium's public fusion calendar. Your points on it come from Raid at your last sync." : 'Raid announces events a few days ahead at most, so more of them may still come for a fusion.' }))].filter(Boolean));
+}
+// The timeline: a row for each event, over the days of the fusion. Swipe sideways, tap one to open it.
+
+const dayMs = 864e5;
+const shortDay = d => new Date(d).toLocaleDateString([], { month: 'short', day: 'numeric' });
+const giftText = g => `${count(g.count)} ${g.name}${g.fragments ? ' fragments' : ''}`;
+const barText = b => b.state === 'reached' ? 'Reached' : b.state === 'missed' ? 'Missed' : b.state === 'over' ? 'Ended' : b.state === 'soon' ? `Starts ${shortDay(b.start)}` : b.goal ? `${count(b.points)} of ${count(b.goal)}` : `Ends in ${until(b.end)}`;
+/** The one line people look for: how far the fusion is, and whether it can still be done. */
+function countLine(f) {
+  const unit = f.unit || 'fragments', spare = f.have + f.left - f.need, rest = f.left > 0 ? `The events left can give ${count(f.left)} more.` : 'No events are left.';
+  const [word, say] = {
+    done: ['Likely', 'You have all you need.'],
+    possible: ['Maybe', `Still possible. ${rest} ${spare > 0 ? `You can miss ${count(spare)}.` : 'You need every one.'}`],
+    short: ['NotYet', `Out of reach with the events alone. ${rest}`],
+    sync: ['Maybe', 'Events ended since your last sync. Take your rewards in Raid, then sync to see if it still works out.'],
+    unknown: ['Maybe', f.have == null ? 'Sync to see how far you are.' : `${rest} More may still come.`],
+  }[f.state];
+  return el('div', {}, el('b', { textContent: f.name }), el('p', { className: 'countLine' }, el('span', { className: `verdict ${word}`, textContent: f.have == null ? `${count(f.need)} needed` : `${count(f.have)} of ${count(f.need)}` }), ` \u00b7 ${unit}`), el('p', { className: 'soft', textContent: `${say} Ends ${shortDay(f.end)}.` }));
+}
+function timelineBox(page) {
+  const t = page.timeline;
+  if (!t) return [];
+  const first = new Date(Math.min(new Date(t.from), ...t.bars.map(b => new Date(b.start)))), last = new Date(Math.max(new Date(t.to), ...t.bars.map(b => new Date(b.end))));
+  first.setHours(0, 0, 0, 0);
+  const days = Math.min(70, Math.ceil((last - first) / dayMs)), at = d => Math.max(0, Math.min(days, (new Date(d) - first) / dayMs)), now = new Date(), place = (node, from, to) => { node.style.setProperty('--at', from); node.style.setProperty('--long', to - from); return node; };
+  const today = Math.floor(at(now)), date = i => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+  const open = b => {
+    const card = b.event != null && $(`event${b.event}`);
+    said.textContent = [`${b.title}: ${shortDay(b.start)} to ${shortDay(b.end)}.`, b.gifts.length && `Gives ${b.gifts.map(giftText).join(' and ')}.`, `${barText(b)}${b.state === 'missed' && b.goal ? ` with ${count(b.points)} of ${count(b.goal)} points` : ''}.`, !card && b.state === 'soon' && 'Its points show here once Raid has it and you sync.'].filter(Boolean).join(' ');
+    if (!card) return;
+    const fold = card.closest('details.eventFold');
+    if (fold) fold.open = true;
+    card.scrollIntoView({ block: 'center' });
+    card.classList.add('shown');
+    setTimeout(() => card.classList.remove('shown'), 1600);
+  };
+  const row = (title, list) => {
+    if (!list.length) return false;
+    const lanes = [];
+    for (const b of list) { const free = lanes.find(l => new Date(l.at(-1).end) <= new Date(b.start)); if (free) free.push(b); else lanes.push([b]); }
+    return el('div', { className: 'lanes' }, el('h3', { textContent: title }), ...lanes.map(l => el('div', { className: 'lane' }, ...l.map(b => {
+      const face = b.gifts.find(g => g.champion), node = el('button', { type: 'button', className: `when ${b.state}${b.gifts.length ? ' gives' : ''}`, onclick: () => open(b) }, ...[
+        face ? el('span', { className: 'face' }, picture(`champion-${face.champion}`)) : false, el('span', {}, el('b', { textContent: b.title }), el('small', { textContent: `${barText(b)}${b.gifts.some(g => g.count > 1) ? ` \u00b7 ${b.gifts.map(g => `${count(g.count)}x`).join(' ')}` : ''}` }))].filter(Boolean));
+      node.setAttribute('aria-label', `${b.title}, ${shortDay(b.start)} to ${shortDay(b.end)}, ${barText(b)}${b.gifts.length ? `, gives ${b.gifts.map(giftText).join(' and ')}` : ''}`);
+      return place(node, at(b.start), at(b.end));
+    }))));
+  };
+  const said = el('p', { className: 'soft said', textContent: 'Tap an event to see more.' }); said.setAttribute('aria-live', 'polite');
+  const board = el('div', { className: 'days' }, ...[
+    el('div', { className: 'dayRow' }, ...Array.from({ length: days }, (_, i) => el('span', { className: i === today && now >= first ? 'today' : '' }, el('small', { textContent: date(i).toLocaleDateString([], { weekday: 'short' }) }), date(i).getDate() === 1 || i === 0 ? shortDay(date(i)) : String(date(i).getDate())))),
+    row('Tournaments', t.bars.filter(b => b.tournament)), row('Events', t.bars.filter(b => !b.tournament)), now >= first && now <= last && place(el('i', { className: 'nowLine' }), at(now), at(now))].filter(Boolean));
+  board.style.setProperty('--days', days);
+  const scroll = el('div', { className: 'timeline', tabIndex: 0 }, board);
+  scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', 'Timeline, swipe sideways');
+  requestAnimationFrame(() => { scroll.scrollLeft = timelineAt ?? Math.max(0, (at(now) - 1.5) * board.offsetWidth / days); scroll.onscroll = () => { timelineAt = scroll.scrollLeft; }; });
+  const f = t.fusion, fused = f && page.fusions.find(x => x.champion === f.champion);
+  return [el('h2', { textContent: 'Timeline' }), el('div', { className: 'info fusion' }, ...[
+    f && el('div', { className: 'fusionTop' }, ...[f.champion && tint(el('span', { className: 'face' }, picture(`champion-${f.champion}`)), fused ?? page.fragments.find(x => x.champion === f.champion) ?? {}), countLine(f)].filter(Boolean)),
+    f?.have != null && bar(f.have / f.need, `${f.name}: ${f.have} of ${f.need}`), scroll, said,
+    !t.full && el('p', { className: 'fine', textContent: "This only has the events Raid showed at your syncs. The full calendar from Plarium isn't there right now." })].filter(Boolean))];
+}
+let timelineAt = null; // where the player left it
+
+/** How many shards since the last one of a rarity. Raid doesn't show it, so the app counts from sync to sync. */
+function mercyBox(page) {
+  if (!page.mercy) return [el('h2', { textContent: 'Mercy' }), el('div', { className: 'info' }, el('p', { textContent: 'Sync once and the app starts counting your mercy for every kind of shard.' }), syncButton())];
+  const line = (s, m) => {
+    const name = rarities.at(-m.rarity), left = m.after - m.since, li = el('li', {});
+    const edit = () => {
+      const box = el('input', { type: 'number', min: 0, max: s.opened, inputMode: 'numeric', value: m.since });
+      box.setAttribute('aria-label', `Shards since your last ${name}`);
+      const keep = async e => { e.preventDefault(); try { events = await ask('setMercy', { shard: s.type, rarity: m.rarity, since: Number(box.value) }); $('eventsError').textContent = ''; drawEvents(); } catch (x) { li.append(el('p', { className: 'error', textContent: x.message })); } };
+      li.replaceChildren(el('form', { onsubmit: keep }, el('label', {}, `Shards since your last ${name}`, box), el('button', { className: 'main', textContent: 'Save' })));
+      box.focus(); box.select();
+    };
+    li.append(el('span', {}, el('b', { textContent: name }), el('small', { textContent: `${left > 0 ? `Mercy starts after ${count(left)}${m.exact ? '' : ' or fewer'} more` : 'Mercy is on'}. Next one: ${m.exact ? '' : 'at least '}${+(m.next * 100).toFixed(1)}%` })),
+      Object.assign(el('button', { type: 'button', className: 'mercyCount', textContent: `${m.exact ? '' : 'at least '}${count(m.since)}`, onclick: edit }), { ariaLabel: `${name}: ${m.exact ? '' : 'at least '}${m.since}. Change it` }));
+    return li;
+  };
+  return [el('h2', { textContent: 'Mercy' }), el('p', { className: 'soft', textContent: '"At least" turns into the real number once the app sees your next one. Know yours already? Tap the number.' }),
+    el('div', { className: 'eventGrid' }, ...page.mercy.map(s => el('div', { className: 'info' }, el('b', { textContent: s.name }), el('p', { className: 'soft', textContent: `You have ${count(s.have)}. Opened ${count(s.opened)} in all.` }), el('ul', { className: 'rules mercy' }, ...s.lines.map(m => line(s, m))))))];
 }
 function fragmentBox(f) {
   return el('div', { className: 'info fusion' }, el('div', { className: 'fusionTop' }, tint(el('span', { className: 'face' }, picture(`champion-${f.champion}`)), f), el('div', {}, el('b', { textContent: f.name }), el('p', { className: 'soft', textContent: `${count(f.have)} of ${count(f.need)} fragments` }))), bar(f.have / f.need, `${f.name}: ${f.have} of ${f.need} fragments`));
@@ -1744,9 +1827,9 @@ function oddsOf(page, s) {
 function eventBox(v, page) {
   const e = v.event, wanted = e.goals.find(g => g.rewards.some(r => r.kind === 'Champion' || r.kind === 'Fragments')), last = e.goals.at(-1);
   const goal = e.goals.find(g => g.points === eventGoals[e.id]) ?? wanted ?? last, left = goal ? Math.max(0, goal.points - e.points) : 0;
-  const box = el('div', { className: 'info eventCard' }, ...[
+  const box = el('div', { className: 'info eventCard', id: `event${e.id}` }, ...[
     el('b', { textContent: e.title }),
-    el('p', { className: 'soft', textContent: `${!live(e) ? `Ended ${when(e.end)}` : started(e) ? `Ends in ${until(e.end)}` : `Starts ${when(e.start)}`}${e.tournament ? ' \u00b7 Tournament' : ''}` }),
+    el('p', { className: 'soft', textContent: `${!live(e) ? `Ended ${when(e.end)}` : started(e) ? `Ends in ${until(e.end)}` : `Starts ${when(e.start)}`}${e.tournament ? ' \u00b7 Tournament' : ''}${e.joinBy && !e.joined && started(e) && new Date(e.joinBy) > new Date() ? ` \u00b7 join by ${when(e.joinBy)}` : ''}` }),
     goal && bar(e.points / goal.points, `${count(e.points)} of ${count(goal.points)} points`),
     goal && el('p', { className: 'points' }, el('b', { textContent: count(e.points) }), ` of ${count(goal.points)} points`),
     goal && live(e) && select('Count up to', e.goals.map(g => option(g.points, `${count(g.points)}: ${rewardsText(g)}`, g === goal)), x => { eventGoals[e.id] = Number(x); box.replaceWith(eventBox(v, page)); }),
@@ -1793,7 +1876,7 @@ function oddsBox(v, left) {
     o.fusions.length > 0 && el('h3', { textContent: 'Fusions that give points' }),
     o.fusions.length > 0 && el('ul', { className: 'rules' }, ...o.fusions.map(f => el('li', {}, el('span', {}, f.name, el('small', { textContent: f.ready ? 'You can fuse it now. Already counted.' : `${Math.round(f.progress * 100)}% done, ${silver(f.silver)} silver to go` })), el('b', { textContent: `+${count(f.points)}` })))),
     el('details', {}, el('summary', { textContent: 'Chance for every reward' }), el('ul', { className: 'rules' }, ...e.goals.map((g, i) => el('li', {}, el('span', {}, `${count(g.points)} points`, el('small', { textContent: rewardsText(g) })), el('b', { className: `verdict ${chanceClass(o.chances[i])}`, textContent: chance(o.chances[i]) }))))),
-    el('p', { className: 'fine', textContent: "From Raid's own summoning chances and mercy. The PC can't see how far your mercy already is, so your real chance is the same or better. 2x events aren't counted." })].filter(Boolean));
+    el('p', { className: 'fine', textContent: "From Raid's own summoning chances and your mercy counters on this page. Where a counter says at least, your real chance is the same or better. 2x events aren't counted." })].filter(Boolean));
   return box;
 }
 /** What gives points, in words. Tasks that give the same are one line. */

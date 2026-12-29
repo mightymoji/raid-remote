@@ -518,3 +518,33 @@ progress::-moz-progress-bar { border-radius: 99px; background: var(--gold); }
 .eventCard details > ul { padding: 0 16px 10px; }
 .eventCard label { margin-bottom: 10px; }
 .eventCard details > p { margin: 0; padding: 0 16px 6px; }
+.eventCard { transition: box-shadow .26s; }
+.eventCard.shown { box-shadow: inset 0 0 0 2px var(--gold); }
+.countLine { font-size: 15px; }
+.timeline { --day: 54px; margin: 14px -16px 0; padding: 0 16px 6px; overflow-x: auto; overscroll-behavior-x: contain; }
+.days { position: relative; width: calc(var(--days) * var(--day)); min-width: 100%; }
+.dayRow { display: grid; grid-template-columns: repeat(var(--days), 1fr); border-bottom: 1px solid var(--line); font-size: 13px; font-variant-numeric: tabular-nums; }
+.dayRow span { padding: 0 0 6px 5px; white-space: nowrap; border-left: 1px solid var(--line); }
+.dayRow small { display: block; font-size: 12px; color: var(--soft); }
+.dayRow .today { color: var(--gold); font-weight: 600; }
+.lanes h3 { position: sticky; left: 0; width: max-content; margin: 12px 0 6px; font-size: 13px; color: var(--soft); }
+.lane { position: relative; height: 50px; }
+.when { position: absolute; top: 0; left: calc(var(--at) / var(--days) * 100%); width: calc(var(--long) / var(--days) * 100% - 3px); height: 46px; min-height: 0; padding: 0 8px; display: flex; align-items: center; gap: 7px; overflow: hidden; border-radius: var(--r1); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); text-align: left; }
+.when > span:last-child { flex: 1; }
+.when :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.35; }
+.when small { font-size: 12px; font-weight: 400; color: var(--soft); }
+.when .face { flex: none; width: 25px; border-radius: 5px; overflow: hidden; }
+.when.open.gives { background: color-mix(in srgb, var(--gold) 24%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 65%, transparent); }
+.when.open.gives small { color: var(--ink); }
+.when.reached { background: color-mix(in srgb, var(--up) 20%, var(--panel)); }
+.when.reached small { color: var(--up); }
+.when.missed small { color: var(--down); }
+.when:is(.missed, .over) { background: rgb(0 0 0 / .24); }
+.when:is(.missed, .over) :is(b, .face) { opacity: .62; }
+.nowLine { position: absolute; top: 0; bottom: 0; left: calc(var(--at) / var(--days) * 100%); width: 2px; background: var(--gold); pointer-events: none; }
+.said { min-height: 3em; }
+.mercy li { align-items: center; }
+.mercyCount { flex: none; min-height: 40px; padding: 0 12px; font-variant-numeric: tabular-nums; }
+.mercy form { display: flex; align-items: end; gap: 10px; width: 100%; }
+.mercy form label { flex: 1; margin: 0; }
+.mercy form input { width: 100%; }
