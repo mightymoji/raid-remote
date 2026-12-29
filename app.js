@@ -334,7 +334,7 @@ function showStage() {
   $('farmers').hidden = !alone;
   $('stageInfo').replaceChildren(el('div', { className: 'info' },
     el('b', { textContent: `${info.enemy}, ${info.affinity}` }),
-    el('div', { className: 'facts' }, ...['Health', 'Attack', 'Defense', 'Speed', 'Resistance'].map(s => el('span', { textContent: `${statNames[s]} ${count(info.stats[s])}` }))),
+    el('div', { className: 'facts' }, ...['Health', 'Attack', 'Defense', 'Speed', 'Resistance'].map(s => el('span', {}, el('small', { textContent: `${statNames[s]} ` }), count(info.stats[s])))),
     el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.${alone ? " These are estimates: most passives aren't counted." : ''}` })));
   const rows = (list ?? []).map(x => ({ c: champions.find(c => c.id === x.champion), now: x.now, best: best.get(x.champion) })).filter(x => x.c)
     .sort((a, b) => better(a.best ?? a.now, b.best ?? b.now) || b.c.damage - a.c.damage).slice(0, 40);
@@ -427,10 +427,10 @@ function targetBox(t) {
   const rows = t.members.map(m => [byId(m.championId), Object.entries(m.build.wanted ?? {}).filter(([, v]) => v > 0), m.build.stats]).filter(([c, wanted]) => c && wanted.length);
   if (!rows.length) return null;
   return el('div', { className: 'info targets' }, el('b', { textContent: 'Stats to aim for in this stage' }),
-    el('ul', {}, ...rows.map(([c, wanted, stats]) => el('li', {}, el('span', { textContent: c.name }), ...wanted.map(([k, v]) => {
+    el('ul', {}, ...rows.map(([c, wanted, stats]) => el('li', {}, el('span', { textContent: c.name }), el('span', { className: 'goals' }, ...wanted.map(([k, v]) => {
       const ok = Math.round(stats[k]) >= v;
       return el('span', { className: ok ? 'ok' : 'low', textContent: `${statNames[k]} ${Math.round(stats[k])} / ${Math.round(v)}${ok ? '' : ' (low)'}` });
-    })))));
+    }))))));
 }
 let equippedAt = 0; // the stage whose favorite was just made from equipped gear
 let keptFavorite = 0; // the stage where the last search found nothing stronger than the favorite
@@ -454,7 +454,7 @@ function whyThisTeam(t, names) {
   const [title, text] = !out.length && !add.length
     ? worn ? ['Your team in Raid', 'This is the team you have selected in Raid for this dungeon, in the gear they wear now.' + (t.overWorn ? '' : ' No change looks clearly better.')] : ['Your team in Raid, with better gear', t.overWorn ? `Looks ${more} than in the gear they wear now.` : 'The same champions you have selected in Raid for this dungeon.']
     : ['Different from your team in Raid', `${add.length ? `Adds ${names(add)}` : ''}${out.length ? `${add.length ? ' for' : 'Leaves out'} ${names(out)}` : ''}.${t.overWorn ? ` Looks ${more} than your team as it is now.` : ''}`];
-  return el('div', { className: 'info' }, el('b', { textContent: title }), el('p', { textContent: text }));
+  return el('p', { className: 'why' }, el('b', { textContent: title }), text);
 }
 
 function drawBest() {
@@ -462,6 +462,7 @@ function drawBest() {
   $('bestFind').hidden = $('bestTeam').hidden = !here;
   if (!here) return;
   $('bestFind').disabled = !!bestBusy;
+  $('bestFind').classList.toggle('main', !t); // one main action at a time: with a team, that's putting it in Raid
   $('bestFind').textContent = bestBusy ? 'Finding your best team...' : t ? 'Find again' : 'Find my best team';
   const names = ids => ids.map(byId).filter(Boolean).map(c => c.name).join(', ');
   // One row per stage, favorites first, then the newest.
@@ -470,16 +471,20 @@ function drawBest() {
   $('bestTeam').replaceChildren(...[
     ...!t ? [el('p', { className: 'soft', textContent: 'Starts from the team you have selected in Raid for this dungeon. It only suggests better gear, or other champions, when that looks clearly stronger.' }), el('div', { className: 'teamBar' }, equippedButton({ stage: id }))] : [
       status.syncedAt && new Date(t.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
-      el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, 'Favorite'), equippedButton(t), deleteButton(id, t.name)),
       favoriteNote(t),
       whyThisTeam(t, names),
       el('div', { className: 'members' }, ...t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('div', { className: 'member' }, crown(c, t.leaders?.[0]), card(c, () => openBuild(t.members.map(x => x.build), m.championId, t.name, { dungeon: id }, t.leaders?.[0])), sourceTag(m)))),
-      targetBox(t),
-      el('p', { className: 'soft', textContent: 'Tap a champion to see their gear, or to choose the stats you want for them.' }),
-      readyBox(t),
-      setButton(t.members.map(m => m.championId), t.members.filter(m => m.source !== 'Worn').map(m => m.championId)),
-      gaugeBox(t.members.map(m => m.championId), t.members.map(m => m.build), t.place),
-      t.leaders && el('p', { className: 'leadText' }, ...t.leaders.length ? [el('b', { textContent: `Leader: ${byId(t.leaders[0].championId)?.name ?? '?'}` }), el('br'), `Aura: ${t.leaders[0].aura}`] : ['Nobody on this team has an aura that works here, so anyone can lead.']),
+      el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, 'Favorite'), equippedButton(t), deleteButton(id, t.name)),
+      // Side by side on a wide screen: can it win, and what does it need.
+      el('div', { className: 'columns' },
+        el('div', {}, ...[
+          el('p', { className: 'soft', textContent: 'Tap a champion to see their gear, or to choose the stats you want for them.' }),
+          setButton(t.members.map(m => m.championId), t.members.filter(m => m.source !== 'Worn').map(m => m.championId)),
+          readyBox(t)].filter(Boolean)),
+        el('div', {}, ...[
+          targetBox(t),
+          gaugeBox(t.members.map(m => m.championId), t.members.map(m => m.build), t.place),
+          t.leaders && el('p', { className: 'leadText' }, ...t.leaders.length ? [el('b', { textContent: `Leader: ${byId(t.leaders[0].championId)?.name ?? '?'}` }), el('br'), `Aura: ${t.leaders[0].aura}`] : ['Nobody on this team has an aura that works here, so anyone can lead.'])].filter(Boolean))),
       t.members.some(m => m.source !== 'Worn') && el('p', { className: 'soft', textContent: 'Gold and blue mean different gear than they wear now. Save it as a preset in Raid, so you can switch back later: tap a champion for a name to use. Blue presets work for both dungeons.' }),
       el('h2', { textContent: 'What this team brings' }),
       el('ul', { className: 'covers' }, ...t.covers.map(c => el('li', {}, el('b', { textContent: c.effect }), ` ${names(c.champions)}`))),
