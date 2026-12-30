@@ -763,6 +763,8 @@ function pvpResult(t) {
     poolFlag(t.members.map(m => m.build)),
     el('div', { className: 'members four' }, ...rows.map(([m, c]) => el('div', { className: 'member' }, crown(c, leader), card(c, () => openBuild(t.members.map(x => x.build), c.id, t.defense ? 'PvP defense' : 'PvP attack', place, leader)), el('span', { className: `tag ${m.build.gear.every(g => g.alreadyOn) ? 'Worn' : 'Preset'}`, textContent: pvpJobs[m.role][0] })))),
     el('p', { className: 'soft', textContent: 'Tap a champion for their gear, to send it to Raid, or to choose sets and stats.' }),
+    // A defense team is saved on another screen in Raid.
+    !t.defense && setButton(rows.map(([, c]) => c.id).sort((a, b) => (b === leader?.championId) - (a === leader?.championId)), rows.filter(([m]) => !m.build.gear.every(g => g.alreadyOn)).map(([, c]) => c.id), true),
     el('div', { className: 'columns' },
       el('div', { className: 'info' }, ...[el('b', { textContent: 'Who acts when' }),
         el('ol', { className: 'turns' }, ...t.turns.map(x => el('li', {}, el('span', { textContent: nameOf(x.championId) }), el('span', { textContent: `${count(x.speed)} speed` })))),
@@ -1229,14 +1231,14 @@ $('optTeam').onchange = () => setOption({ setTeam: $('optTeam').checked });
 
 let setting = null;
 /** ids: the leader first. swaps: who still needs suggested gear. */
-const setButton = (ids, swaps) => noPc ? pcButton('Set team in Raid') : el('button', { type: 'button', className: 'main wide', textContent: 'Set team in Raid', onclick: () => {
-  setting = { ids, swaps, state: 'ask' };
+const setButton = (ids, swaps, arena = false) => noPc ? pcButton('Set team in Raid') : el('button', { type: 'button', className: 'main wide', textContent: 'Set team in Raid', onclick: () => {
+  setting = { ids, swaps, arena, state: 'ask' };
   $('setDialog').showModal();
   if (choices.setTeam) setTeam(); else drawSet();
 } });
 function drawSet(text = '') {
-  const { state, swaps } = setting, names = swaps.map(byId).filter(Boolean).map(c => c.name).join(', ');
-  $('setBody').replaceChildren(...(state === 'ask' ? ['Open a stage in Raid on the PC, so you see your team and the Start button. Your PC then fills in this team, leader first. It never starts the battle.',
+  const { state, swaps, arena } = setting, names = swaps.map(byId).filter(Boolean).map(c => c.name).join(', ');
+  $('setBody').replaceChildren(...(state === 'ask' ? [`${arena ? 'Choose an opponent in the classic Arena in Raid on the PC' : 'Open a stage in Raid on the PC'}, so you see your team and the Start button. Your PC then fills in this team, leader first. It never starts the battle.`,
     "Ban risk: this runs our own code inside the game, which Plarium hasn't approved. A game update can also make it fail or crash Raid. Only use it on an account you can afford to lose."]
     : state === 'busy' ? ['Setting your team...'] : [text, ...state === 'done' && names ? [`Not in their suggested gear yet: ${names}. Tap a champion here to send it.`] : []]).map(textContent => el('p', { textContent })));
   $('setNo').textContent = state === 'ask' ? 'Cancel' : 'Close';
