@@ -1695,6 +1695,8 @@ const pieces = n => `${count(n)} ${n === 1 ? 'piece' : 'pieces'}`;
 function drawCleanup() {
   const { ready, total, inUse, keep, roll, sell, kept } = cleanup;
   $('gearTools').hidden = !ready;
+  $('gearTotal').hidden = !total;
+  $('gearTotal').replaceChildren(...[['Total gear', total], ...ready ? [['In use', inUse], ['Worth keeping', keep]] : []].map(([name, n]) => el('span', {}, el('small', { textContent: name }), count(n))));
   if (!ready) {
     $('gearPlan').replaceChildren(el('div', { className: 'info' }, el('b', { textContent: 'One sync and this is ready' }), el('p', { textContent: "Your last sync is from before this page existed. It needs to know which gear is in your presets in Raid, so it never suggests selling that." }), syncButton(true)));
     return;
@@ -1921,6 +1923,7 @@ function eventBox(v, page) {
     goal && el('p', { className: 'points' }, el('b', { textContent: count(e.points) }), ` of ${count(goal.points)} points`),
     goal && live(e) && select('Count up to', e.goals.map(g => option(g.points, `${count(g.points)}: ${rewardsText(g)}`, g === goal)), x => { eventGoals[e.id] = Number(x); box.replaceWith(eventBox(v, page)); }),
     !goal && live(e) && e.summonPrice == null && el('p', { className: 'soft', textContent: started(e) ? "Raid didn't give its rewards at your last sync. Open the event in Raid, then sync." : "Raid gives its rewards once it starts. Sync then." }),
+    !goal && live(e) && e.summonPrice == null && v.ways.length > 0 && costs(v, 1000, page, true),
     goal && live(e) && (left ? costs(v, left, page) : el('p', { className: 'up', textContent: 'You have the points for this. Take it in Raid if you haven\'t.' })),
     e.summonPrice != null && el('p', { textContent: `One summon takes ${count(e.summonPrice)} ${e.rules[0]?.name ?? 'of its item'}. You have ${count(page.items[e.rules[0]?.item] ?? 0)}.` }),
     v.itemFrom.length > 0 && el('p', { className: 'soft', textContent: `You get ${e.rules.find(r => r.item)?.name || 'them'} from: ${v.itemFrom.map(id => page.events.find(x => x.event.id === id)?.event.title).filter(Boolean).join(', ')}.` }),
@@ -1928,18 +1931,22 @@ function eventBox(v, page) {
   return box;
 }
 /** What the missing points cost, one line for each way to get them. */
-function costs(v, left, page) {
+function costs(v, left, page, sample = false) {
   if (v.odds) return oddsBox(v, left);
   if (v.event.rules.some(r => r.action === 5) && !page.knowsShards) return el('div', {}, el('p', { textContent: 'Sync once to see your chances: the app then reads your shards from Raid.' }), syncButton());
-  if (!v.ways.length) return el('p', { className: 'soft', textContent: v.event.rules.some(r => [21, 22, 53, 55].includes(r.action) && !r.resource) ? 'Beat a stage that counts for this, then sync, and the cost shows here.' : `${count(left)} points to go. There's no fair estimate for these tasks: see what gives points below.` });
+  if (v.event.rules.some(r => r.resource) && !page.knowsDrops) return el('div', {}, el('p', { textContent: 'Sync once to see what this costs: the app then reads which oils each stage gives.' }), syncButton());
+  if (!v.ways.length) return el('p', { className: 'soft', textContent: v.event.rules.some(r => [1, 2, 21, 22, 53, 55].includes(r.action)) ? 'Beat a stage that counts for this, then sync, and the cost shows here.' : `${count(left)} points to go. There's no fair estimate for these tasks: see what gives points below.` });
   const times = (w, each) => Math.ceil(left / each), line = w => {
     const n = times(w, w.points), most = w.least ? times(w, w.least) : n, span = f => most > n ? `${count(f(n))} to ${count(f(most))}` : count(f(n));
+    const some = `${count(w.points)} points each`, all = w.have && n > w.have;
+    if (w.champions) return el('li', {}, el('span', {}, w.name, el('small', { textContent: `${count(n)} ${n === 1 ? 'champion' : 'champions'}, ${some}${w.silver ? `, and ${silver(n * w.silver)} silver` : ''}` })), el('b', { textContent: `${count(Math.ceil(left / w.points * w.energy))} energy` }));
+    if (all) return el('li', {}, el('span', {}, w.name, el('small', { textContent: `${w.have === 1 ? 'The one you have gives' : `All ${count(w.have)} you have give`} ${count(w.have * w.points)} points` })), el('b', { textContent: `${silver(w.have * w.silver)} silver` }));
     if (w.silver) return el('li', {}, el('span', {}, w.name, el('small', { textContent: `${count(n)} ${n === 1 ? 'piece' : 'pieces'}, ${count(w.points)} points each` })), el('b', { textContent: `${silver(left / w.points * w.silver)} silver` }));
     if (w.energy) return el('li', {}, el('span', {}, w.name, el('small', { textContent: `${span(x => x)} runs${w.least ? ', depending on your turns' : ''}` })), el('b', { textContent: `${span(x => x * w.energy)} energy` }));
     return el('li', {}, el('span', {}, w.name, el('small', { textContent: `${count(w.points)} ${w.points === 1 ? 'point' : 'points'} each in your league` })), el('b', { textContent: `${count(n)} ${n === 1 ? 'win' : 'wins'}` }));
   };
-  const has = v.ways[0].silver ? `You have ${silver(page.silver)} silver.` : v.ways[0].energy ? `You have ${count(page.energy)} energy.` : '';
-  return el('div', { className: 'costs' }, el('p', {}, el('b', { textContent: `About ${count(left)} points to go` }), v.ways.length > 1 && '. Any one of these:'), el('ul', { className: 'rules' }, ...v.ways.map(line)), has && el('p', { className: 'fine', textContent: has }));
+  const has = v.ways[0].champions ? `Energy is for the levels, in ${page.levelStage}. Ranking up also takes other champions as food. You have ${count(page.energy)} energy.` : v.ways[0].silver ? `You have ${silver(page.silver)} silver.` : v.ways[0].energy ? `You have ${count(page.energy)} energy.` : '';
+  return el('div', { className: 'costs' }, el('p', {}, el('b', { textContent: sample ? `What ${count(left)} points take` : `About ${count(left)} points to go` }), v.ways.length > 1 && '. Any one of these:'), el('ul', { className: 'rules' }, ...v.ways.map(line)), has && el('p', { className: 'fine', textContent: has }));
 }
 const chance = x => x >= 0.995 ? 'sure' : x <= 0.005 ? 'under 1%' : `${Math.round(x * 100)}%`;
 const chanceClass = x => x >= 0.75 ? 'Likely' : x >= 0.3 ? 'Maybe' : 'NotYet';
