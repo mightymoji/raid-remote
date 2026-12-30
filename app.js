@@ -1201,7 +1201,7 @@ function drawSend(status) {
   $('sendTitle').textContent = piece ? 'Open in Raid' : 'Send to Raid';
   if (state === 'ask') say(piece ? 'Your PC taps through Raid and opens this piece, where its Equip and Upgrade buttons are. It never presses those, and never sells.' : `Your PC taps through Raid and puts this gear on ${c.name} in the Fitting Room, as a preview. It never saves, equips or sells. You decide that in Raid.`,
     ...off ? ["Plarium's rules don't allow using the game by other means than normal play, and Plarium decides what counts. This could get your account banned, so only turn it on if you accept that."] : [],
-    'Open the Champions screen in Raid on the PC first, and leave the mouse alone while it works. Moving the mouse stops it.');
+    'Open the Champions screen in Raid on the PC first, and leave the mouse alone while it works. Moving the mouse makes it wait, and a click stops it.');
   else say(status?.text ?? 'Starting', ...status?.skipped ?? [], ...state === 'done' && !piece ? [`Don't want it to be permanent? Save it there as a preset, for example "${sending.preset}". To switch back later, save what ${c.name} wears now too.`] : []);
   $('instantRow').hidden = state !== 'ask' || !!piece;
   $('instantNote').hidden = state !== 'ask' || !!piece || !$('instant').checked;
@@ -1219,7 +1219,7 @@ function drawSell(status) {
   $('sendBody').replaceChildren(...(state === 'ask' ? [`Your PC opens Sell in Raid and checks ${sell.length === 1 ? 'this piece' : `these ${pieces(sell.length)}`}${worth ? `, worth about ${silver(worth)} silver` : ''}. Pieces you chose to keep are left out.${sell.length > 100 ? ' It does up to 100 at a time: sell those, then press the button again for the rest.' : ''}`,
     "It never presses Sell. You look them over in Raid, tap any you want to keep, and press Sell yourself. Selling can't be undone.",
     ...off ? ["Plarium's rules don't allow using the game by other means than normal play, and Plarium decides what counts. This could get your account banned, so only turn it on if you accept that."] : [],
-    'Open the Champions screen in Raid on the PC first, and leave the mouse alone while it works. Moving the mouse stops it.']
+    'Open the Champions screen in Raid on the PC first, and leave the mouse alone while it works. Moving the mouse makes it wait, and a click stops it.']
     : [status?.text ?? 'Starting', ...status?.skipped ?? [], ...state === 'done' ? ['After selling, sync so this page is up to date.'] : []]).map(textContent => el('p', { textContent })));
   $('instantRow').hidden = $('instantNote').hidden = true;
   $('sendBar').hidden = state !== 'busy';
