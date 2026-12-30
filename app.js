@@ -27,7 +27,7 @@ let champions = [], goals = [], status = null, stars = saved('stars', 0), syncin
 // ---- Connection
 
 const noPc = document.documentElement.dataset.on === 'phone';
-let socket = null, nextId = 1, retry = 0, running = ''; // the version this page came with
+let socket = null, nextId = 1, retry = 0, misses = 0, quiet = 0, known = 0, running = ''; // the version this page came with
 const waiting = new Map();
 
 function ask(type, more = {}) {
@@ -61,22 +61,24 @@ async function connect() {
   if (noPc) return;
   clearTimeout(retry);
   if (socket && socket.readyState <= WebSocket.OPEN) return;
-  try {
-    const r = await fetch('paired', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-    const { paired, version = '', light = false } = await r.json();
-    document.documentElement.classList.toggle('light', light); // only ever on the PC itself, when that's a slow one
-    if (running && version && version !== running) { location.reload(); return; } // the PC was updated while this page was open
-    running ||= version;
-    if (!paired) { $('offline').hidden = true; show('pair'); return; }
-  } catch { lost(); return; }
+  // After sleeping, the browser first tries its old connections again, one by one, and each takes seconds to give up. A socket is always a new one, so it goes first.
+  if (!known) try { if (!await greet()) { $('offline').hidden = true; show('pair'); return; } } catch { lost(); return; }
   if (socket && socket.readyState <= WebSocket.OPEN) return;
+  const again = known > 0;
+  known = Math.max(0, known - 1);
   const s = socket = new WebSocket(`ws://${location.host}/ws`);
   s.onopen = async () => {
     $('offline').hidden = true;
+    quiet = misses = 0;
+    known = 3;
+    if (again) (async () => { for (let i = 0; i < 8; i++) try { await greet(); return; } catch { } })();
     try { await load(); } catch (e) { fail(e); }
   };
+  quiet = 0;
   s.onmessage = m => {
+    quiet = 0;
     const reply = JSON.parse(m.data), w = waiting.get(reply.id);
+    if (reply.alive) return;
     if (reply.tested) { heardTested(reply.tested); return; }
     waiting.delete(reply.id);
     if (reply.ok) w?.resolve(reply.result); else w?.reject(new Error(reply.error));
@@ -90,13 +92,35 @@ async function connect() {
   };
 }
 
+/** Asks the PC if this device is paired, and which version runs there. */
+async function greet() {
+  const r = await fetch('paired', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+  const { paired, version = '', light = false } = await r.json();
+  document.documentElement.classList.toggle('light', light); // only ever on the PC itself, when that's a slow one
+  if (running && version && version !== running) location.reload(); // the PC was updated while this page was open
+  running ||= version;
+  return paired;
+}
+
 function lost() {
+  misses++;
+  $('offline').textContent = misses < 5 ? "Can't reach the PC. Trying again..." : "Still can't reach the PC. Check that it's awake, that Raid Remote is running there, and that this phone is on the same Wi-Fi. If that's all fine, open Connect a phone on the PC and scan the code again: its address may have changed.";
   if (!document.hidden) $('offline').hidden = false;
   clearTimeout(retry);
-  retry = setTimeout(connect, 3000);
+  retry = setTimeout(connect, misses < 3 ? 1000 : 3000);
 }
+/** A connection can be dead and still look open, after the phone slept or changed Wi-Fi. The PC says something every 4 seconds, so silence means that. */
+setInterval(() => {
+  if (noPc || document.hidden || !socket || socket.readyState > WebSocket.OPEN || ++quiet < 5) return;
+  const dead = socket;
+  dead.onclose();
+  dead.onopen = dead.onmessage = null;
+  dead.close();
+  connect();
+}, 3000);
+addEventListener('online', () => connect());
 // iPhones cut the connection when the app is in the background.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { quiet = Math.max(quiet, 2); connect(); } });
 
 async function load() {
   status = await ask('status');
@@ -385,7 +409,7 @@ function item(g) {
     el('b', { textContent: `${g.slot}: ${setName(g)} +${g.level}` }),
     el('span', { className: 'rarity', textContent: `${g.rank} stars, ${g.rarity}` }),
     main && el('strong', { textContent: main }), subs.length > 0 && el('span', { textContent: subs.join(', ') }),
-    g.fromChampion && el('span', { className: 'flag', textContent: `${subs.length ? '. ' : ''}Worn by ${g.fromChampion}` }),
+    g.fromChampion && el('span', { className: 'flag', textContent: `${subs.length ? '. ' : ''}Worn by ${g.fromChampion}${choices.keepGear.includes(g.fromId) ? ', set to Keep gear' : ''}` }),
     g.upgrade && el('span', { className: 'upgrade', textContent: `Upgrade to +${g.upgrade.level}: ${g.upgrade.main}${g.upgrade.silver != null ? `, about ${silver(g.upgrade.silver)} silver` : ''}` }))), g);
 }
 
@@ -439,10 +463,11 @@ let stageView = null, stageMode = saved('stageMode', 'team'), bestBusy = 0;
 async function drawStages() {
   const campaign = stageMode === 'campaign';
   $('stagePick').replaceChildren(stagePicker(drawStages, campaign));
-  $('stageMode').replaceChildren(...!areas.length ? [] : [['team', 'Best team'], ['solo', 'Alone'], ['campaign', 'Campaign'], ['proven', 'Solo farmers']].map(([m, text]) => toggle(text, stageMode === m, () => { stageMode = m; save('stageMode', m); drawStages(); })));
+  $('stageMode').replaceChildren(...!areas.length ? [] : [['team', 'Best team'], ['solo', 'Alone'], ['campaign', 'Campaign'], ['proven', 'Solo farmers'], ['factions', 'Faction Wars']].map(([m, text]) => toggle(text, stageMode === m, () => { stageMode = m; save('stageMode', m); drawStages(); })));
   $('stageError').textContent = '';
-  const proven = stageMode === 'proven';
-  $('stagePick').hidden = $('stageInfo').hidden = proven;
+  const proven = stageMode === 'proven', factions = stageMode === 'factions';
+  $('stagePick').hidden = $('stageInfo').hidden = proven || factions;
+  $('crypts').hidden = !factions;
   $('proven').hidden = !proven;
   if (proven) {
     for (const id of ['stagePool', 'farmers', 'stageBest', 'bestFind', 'bestTeam']) $(id).hidden = true;
@@ -450,6 +475,10 @@ async function drawStages() {
   }
   drawPools();
   $('stagePool').hidden = !areas.length;
+  if (factions) {
+    for (const id of ['farmers', 'stageBest', 'bestFind', 'bestTeam']) $(id).hidden = true;
+    return drawCrypts();
+  }
   const id = campaign ? farmAt : stageAt;
   if (stageView?.id !== id) { stageView = null; $('stageInfo').replaceChildren(); $('farmers').replaceChildren(); $('stageBest').hidden = true; }
   if (!id || !areas.length) return;
@@ -474,7 +503,7 @@ function showStage() {
   $('stageInfo').replaceChildren(el('div', { className: 'info' },
     el('b', { textContent: `${info.enemy}, ${info.affinity}` }),
     el('div', { className: 'facts' }, ...['Health', 'Attack', 'Defense', 'Speed', 'Resistance'].map(s => el('span', {}, el('small', { textContent: `${statNames[s]} ` }), count(info.stats[s])))),
-    el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.${alone ? " These are estimates: a few passives, masteries and boss rules aren't counted." : ''}${farm ? ' Fewest turns first. The champions you take along to level up are not counted.' : ''}` })));
+    el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.${alone ? " These are estimates: a few rare passives of champions aren't counted." : ''}${farm ? ' Fewest turns first. The champions you take along to level up are not counted.' : ''}` })));
   const rows = (list ?? []).map(x => ({ c: champions.find(c => c.id === x.champion), now: x.now, best: best.get(x.champion) })).filter(x => x.c)
     .sort((a, b) => better(a.best ?? a.now, b.best ?? b.now) || b.c.damage - a.c.damage).slice(0, 40);
   $('farmers').replaceChildren(...rows.map(x => el('li', {}, tint(el('button', { type: 'button', className: 'person', onclick: () => { tab = farm ? '#farm' : '#stage'; if (!farm) stageKind = 'solo'; keepTab = true; openPage(`#/champion/${x.c.id}`); } },
@@ -508,7 +537,7 @@ $('stageBest').onclick = async () => {
 
 const farmStates = { Ready: ['Likely', 'Ready now'], HaveGear: ['Likely', 'You have the gear'], Upgrade: ['Maybe', 'Upgrade first'], Missing: ['NotYet', 'Not enough yet'] };
 let farmGear = { worn: saved('farmGear', {}).worn ?? true }, proven = null;
-const farmPlans = new Map(), farmKey = f => JSON.stringify([status.syncedAt, f.farmer, farmGear.worn, choices.keepGear, choices.minStats, choices.ownMins]);
+const farmPlans = new Map(), farmKey = f => JSON.stringify([status.syncedAt, f.farmer, farmGear.worn, pool() === 'all', choices.keepGear, choices.minStats, choices.ownMins]);
 
 /** Checks them one after another, for the switches as they are now. */
 async function checkProven() {
@@ -543,7 +572,7 @@ function drawProven() {
   const { list, error } = proven, plan = f => farmPlans.get(farmKey(f)), next = list?.find(f => !plan(f)), rank = f => plan(f) ? Object.keys(farmStates).indexOf(plan(f).state) : 9;
   $('proven').replaceChildren(...[
     el('p', { className: 'soft', textContent: 'Champions you own that a public guide names for farming a stage alone, and whether your gear is enough.' }),
-    el('div', { className: 'farmGear' }, farmSwitch('worn', 'Use gear other champions are wearing', false), el('p', { className: 'fine', textContent: 'Champions set to Keep gear always keep theirs.' })),
+    el('div', { className: 'farmGear' }, farmSwitch('worn', 'Use gear other champions are wearing', false), el('p', { className: 'fine', textContent: keptText() })),
     quickNote(),
     error && el('p', { className: 'error', textContent: error }),
     !list && !error && el('p', { className: 'soft', textContent: 'Looking through your champions...' }),
@@ -563,7 +592,67 @@ function drawProven() {
         el('div', { className: 'farmFoot' }, el('a', { href: f.link, target: '_blank', rel: 'noopener noreferrer', textContent: `Guide: ${f.source}` }), p && el('button', { type: 'button', textContent: 'Show the build', onclick: () => openBuild([p.build], c.id, `Alone in ${f.name}`, {}) })),
       ].filter(Boolean)), c));
     })),
-    list?.length > 0 && el('p', { className: 'fine', textContent: "Stat targets are the guides' own minimums. Whether it's strong enough is this app's estimate: a few passives, masteries and boss rules aren't counted. Try it once before you rely on it." }),
+    list?.length > 0 && el('p', { className: 'fine', textContent: "Stat targets are the guides' own minimums. Whether it's strong enough is this app's estimate: a few rare passives of champions aren't counted. Try it once before you rely on it." }),
+  ].filter(Boolean));
+}
+
+// ---- Faction Wars: the best team for every crypt
+
+const inCrypt = stage => Math.floor(stage / 1e6) === 5;
+const cryptGoals = { next: 'The next one I haven\'t beaten', '|7': 'Stage 7', '|14': 'Stage 14', '|21': 'Stage 21', 'Hard|7': 'Hard, stage 7', 'Hard|14': 'Hard, stage 14', 'Hard|21': 'Hard, stage 21' };
+let cryptGoal = saved('cryptGoal', 'next'), cryptRun = null, cryptErrors = new Map();
+if (!cryptGoals[cryptGoal]) cryptGoal = 'next';
+/** Which stage of a crypt a team is wanted for. Normal comes before Hard. */
+function cryptStage(p) {
+  const all = [...p.levels].sort((a, b) => !!a.difficulty - !!b.difficulty).flatMap(l => l.stages.map(s => ({ ...s, difficulty: l.difficulty })));
+  if (cryptGoal === 'next') return all[Math.min(all.findLastIndex(s => s.beaten) + 1, all.length - 1)];
+  const [d, n] = cryptGoal.split('|');
+  return all.find(s => (s.difficulty || '') === d && s.name === n) ?? all.at(-1);
+}
+const crypts = () => (areas.find(a => a.area === 'Faction Wars')?.places ?? []).map(p => ({ p, stage: cryptStage(p), own: new Set(champions.filter(c => c.faction === p.faction).map(c => c.picture || c.id)).size }));
+/** One after another. Leaving the page doesn't stop it, the Stop button does. */
+async function findCrypts(list) {
+  if (bestBusy || cryptRun) return;
+  const run = cryptRun = { left: list.map(x => x.stage.id), all: list.length, now: 0, stop: false };
+  for (const { stage } of list) cryptErrors.delete(stage.id);
+  while (run.left.length && !run.stop) {
+    const id = bestBusy = run.now = run.left.shift();
+    tested = 0;
+    showCrypts();
+    try { const t = await ask('bestTeam', { stage: id }); dungeonTeams = [...dungeonTeams.filter(x => x.stage !== id), t]; } catch (e) {
+      cryptErrors.set(id, e.message);
+      if (!noPc && socket?.readyState !== WebSocket.OPEN) run.stop = true;
+    }
+  }
+  bestBusy = 0;
+  cryptRun = null;
+  showCrypts();
+  if (stageView && !$('stages').hidden) drawBest();
+}
+const showCrypts = () => { if (stageMode === 'factions' && !$('stages').hidden) drawCrypts(); };
+function drawCrypts() {
+  if (!areas.length) return void $('crypts').replaceChildren(el('div', { className: 'info' }, el('b', { textContent: 'One sync and this is ready' }), el('p', { textContent: 'The crypts come from Raid during a sync.' }), syncButton(true)));
+  const list = crypts(), can = list.filter(x => x.own), run = cryptRun, teamOf = x => dungeonTeams.find(t => t.stage === x.stage.id), missing = can.filter(x => !teamOf(x));
+  const find = el('button', { type: 'button', className: missing.length ? 'main' : '', disabled: !!bestBusy || !can.length, textContent: run ? `Finding teams... ${run.all - run.left.length} of ${run.all}` : missing.length === can.length ? 'Find my best teams' : missing.length ? `Find the other ${missing.length}` : 'Find all again', onclick: () => findCrypts(missing.length ? missing : can) });
+  $('crypts').replaceChildren(...[
+    el('p', { className: 'soft', textContent: 'Your best team for every faction, with the gear for each champion. Teams may share gear, because you play one crypt at a time.' }),
+    select('Stage to find teams for', Object.entries(cryptGoals).map(([v, text]) => option(v, text, v === cryptGoal)), v => { cryptGoal = v; save('cryptGoal', v); drawCrypts(); }),
+    quickNote(),
+    el('div', { className: 'cryptBar' }, find, run && el('button', { type: 'button', disabled: run.stop, textContent: run.stop ? 'Stopping after this one...' : 'Stop', onclick: () => { run.stop = true; drawCrypts(); } })),
+    run && testedBox(),
+    el('ul', { className: 'people saved crypts' }, ...list.map(x => {
+      const t = teamOf(x), id = x.stage.id, r = t?.ready, busy = run?.now === id, error = cryptErrors.get(id), stage = `Stage ${x.stage.name}${x.stage.difficulty ? `, ${x.stage.difficulty}` : ''}`;
+      const who = (t?.members ?? []).map(m => byId(m.championId)).filter(Boolean), old = t && status.syncedAt && new Date(t.gearFrom) < new Date(status.syncedAt);
+      const text = error ?? (busy ? 'Looking for the best team...' : !x.own ? 'You have no champions of this faction yet.' : !t ? run?.left.includes(id) ? 'Waiting...' : `You have ${x.own} different ${x.own === 1 ? 'champion' : 'champions'} for it.` : [x.own < 5 && `Only ${x.own} of 5 champions.`, old && 'Made before your last sync.', r?.unsure && 'Not compared with enough real wins yet.' /* cryptPick */, poolChanged(t.members[0].build) && 'You changed which gear to use since.'].filter(Boolean).join(' '));
+      const open = el('button', { type: 'button', className: 'person wideFaces', disabled: !t, onclick: () => { stageAt = id; save('stage', id); stageMode = 'team'; save('stageMode', stageMode); drawStages(); scrollTo(0, 0); } }, el('span', {}, ...[
+        el('b', { textContent: x.p.place }), el('span', { className: 'soft' }, stage, r && ' ', r && el('span', { className: `verdict ${r.beaten && r.now !== 'NotYet' ? 'Likely' : r.now}`, textContent: r.beaten && r.now !== 'NotYet' ? 'Beaten' : verdicts[r.now] })),
+        who.length > 0 && el('span', { className: 'faces' }, ...who.map(c => tint(face(c), c))), text && el('span', { className: error ? 'error' : 'fine', textContent: text })].filter(Boolean)));
+      open.setAttribute('aria-label', `Show the team for ${x.p.place}, ${stage}`);
+      const again = el('button', { type: 'button', disabled: !!bestBusy || !x.own, textContent: t ? 'Again' : 'Find', onclick: () => findCrypts([x]) });
+      again.setAttribute('aria-label', `${t ? 'Find again' : 'Find a team'} for ${x.p.place}`);
+      return el('li', {}, open, el('div', { className: 'savedTools' }, again));
+    })),
+    el('p', { className: 'fine', textContent: "Tap a team for its gear, who should lead, and what to upgrade first. Whether it's strong enough is an estimate, and Faction Wars hasn't been compared with real fights yet." }),
   ].filter(Boolean));
 }
 
@@ -652,7 +741,9 @@ function favoriteNote(t) {
 
 /** How the team shown compares to the one selected in Raid for this dungeon. */
 function whyThisTeam(t, names) {
-  const mine = t.raidTeam, now = t.members.map(m => m.championId), worn = t.members.every(m => m.source === 'Worn'), more = `about ${Math.round(t.overWorn * 100)}% stronger`;
+  // Saved before 0.36.0: those were picked for hitting hard, whether anybody survived or not.
+  if (t.ready && t.ready.bossTurns == null && (x => x === 4019 || x >= 8000 && x < 9000 || x >= 13000 && x < 14000)(Math.floor(t.stage / 1000))) return el('p', { className: 'flag', textContent: 'Found by an older version, which did not count how long a team survives here. Find again for a better one.' });
+  const mine = t.raidTeam, now = t.members.map(m => m.championId), worn = t.members.every(m => m.source === 'Worn'), more = `about ${Math.round(t.overWorn * 100)}% ${t.ready?.damage ? 'better, by the damage dealt,' : 'stronger'}`;
   if (!mine) return el('p', { className: 'soft', textContent: t.overWorn ? `Looks ${more} here than your best team in the gear you have on.` : worn ? 'The strongest team it found, in the gear you have on now. No change looks clearly better.' : '' });
   const out = mine.filter(id => !now.includes(id)), add = now.filter(id => !mine.includes(id));
   const [title, text] = !out.length && !add.length
@@ -671,7 +762,7 @@ function drawBest() {
   $('bestFind').textContent = bestBusy ? 'Finding your best team...' : t ? 'Find again' : 'Find my best team';
   const names = ids => ids.map(byId).filter(Boolean).map(c => c.name).join(', ');
   // One row per stage, favorites first, then the newest.
-  const others = [...dungeonTeams, ...favoriteTeams.filter(f => !dungeonTeams.some(x => x.stage === f.stage))].filter(x => x.stage !== id).toReversed().map(x => favoriteOf(x.stage) ?? x).sort((a, b) => !!favoriteOf(b.stage) - !!favoriteOf(a.stage));
+  const others = [...dungeonTeams, ...favoriteTeams.filter(f => !dungeonTeams.some(x => x.stage === f.stage))].filter(x => x.stage !== id && inCrypt(x.stage) === inCrypt(id)).toReversed().map(x => favoriteOf(x.stage) ?? x).sort((a, b) => !!favoriteOf(b.stage) - !!favoriteOf(a.stage));
   const starred = t && favoriteOf(id) && gearKey(favoriteOf(id)) === gearKey(t);
   $('bestTeam').replaceChildren(...[
     ...!t ? [el('p', { className: 'soft', textContent: 'Starts from the team you have selected in Raid for this dungeon. It only suggests better gear, or other champions, when that looks clearly stronger.' }), el('div', { className: 'teamBar' }, equippedButton({ stage: id }))] : [
@@ -701,7 +792,7 @@ function drawBest() {
       el('ul', { className: 'covers' }, ...t.covers.map(c => el('li', {}, el('b', { textContent: c.effect }), ` ${names(c.champions)}`))),
       t.missing.length > 0 && el('p', { className: 'flag', textContent: `Nobody brings ${t.missing.join(', ')}. Champions with that would help here.` }),
       el('p', { className: 'fine', textContent: 'Chosen by skills, damage, toughness and level. It is a suggestion, not a promise that the team wins.' })],
-    ...others.length ? [el('h2', { textContent: 'Your other dungeon teams' }), el('p', { className: 'soft', textContent: 'Star the ones that worked. A search only replaces a favorite with a team that looks clearly stronger.' }),
+    ...others.length ? [el('h2', { textContent: inCrypt(id) ? 'Your other Faction Wars teams' : 'Your other dungeon teams' }), el('p', { className: 'soft', textContent: 'Star the ones that worked. A search only replaces a favorite with a team that looks clearly stronger.' }),
       el('ul', { className: 'people saved' }, ...others.map(x => el('li', {}, el('button', { type: 'button', className: 'person wideFaces', onclick: () => {
         stageAt = x.stage; save('stage', stageAt); drawStages(); scrollTo(0, 0); } },
         el('span', {}, el('b', { textContent: x.name }), el('span', { className: 'faces' }, ...x.members.map(m => byId(m.championId)).filter(Boolean).map(c => tint(face(c), c))))),
@@ -713,7 +804,7 @@ function drawBest() {
 const reasons = new Map();
 function whyBox(t, ask_) {
   const box = el('div', { className: 'info whyThem' }), key = JSON.stringify([ask_, t.gearFrom, gearKey(t)]);
-  const fill = r => box.replaceChildren(...[el('b', { textContent: 'Why these champions' }), r.oldSync && el('p', { className: 'soft', textContent: 'Sync once, and fights count everything your champions\' skills, passives and masteries do. Until then some teams look weaker or stronger than they are.' }), r.oldSync && syncButton(), r.place && el('p', { className: 'soft', textContent: r.place }),
+  const fill = r => box.replaceChildren(...[el('b', { textContent: 'Why these champions' }), r.oldSync && el('p', { className: 'soft', textContent: 'Sync once, and fights count everything your champions and the bosses do, with all their passives. Until then some teams look weaker or stronger than they are.' }), r.oldSync && syncButton(), r.place && el('p', { className: 'soft', textContent: r.place }),
     el('ul', {}, ...r.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('li', {}, tint(face(c), c), el('div', {}, ...[el('b', { textContent: c.name }), el('p', { textContent: m.why.join(' ') }),
       m.nextText && el('p', { className: 'next' }, el('span', { textContent: 'Why not someone else? ' }), m.nextText)].filter(Boolean)))))].filter(Boolean));
   if (reasons.has(key)) fill(reasons.get(key));
@@ -815,6 +906,12 @@ function eventTip() {
 function readyBox(t) {
   const r = t.ready;
   if (!r) return false;
+  if (r.damage) return el('div', { className: 'info ready' },
+    el('b', { textContent: `About ${(r.damage / 1e6).toFixed(r.damage < 1e7 ? 1 : 0)} million damage` }),
+    el('p', { textContent: `The team lasts until about the boss\u0027s turn ${r.bossTurns}. Teams are compared by this number here, because damage is what counts and nobody has to win.` }),
+    el('p', { textContent: "It hasn\u0027t been compared with enough real fights yet. If your own team really does more than this, keep it: star it with Favorite equipped." }),
+    r.first.length > 0 && el('h3', { textContent: 'Upgrade these first' }),
+    r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`))));
   const names = r.grow.map(byId).filter(Boolean).map(c => c.name), small = t.members.map(m => byId(m.championId)).filter(c => c && (c.rank < 6 || c.level < 60));
   const won = r.beaten && r.now !== 'NotYet';
   const paper = r.unsure && r.now === 'Maybe' && r.gearLevel == null && !r.outOfReach;
@@ -823,7 +920,7 @@ function readyBox(t) {
   return el('div', { className: 'info ready' },
     r.beaten && !won && el('p', { textContent: 'You have beaten this stage before.' }),
     el('b', { className: `verdict ${won ? 'Likely' : r.now}`, textContent: won ? 'You have beaten this stage' : { Likely: 'Looks strong enough', Maybe: 'Could go either way', NotYet: 'Not strong enough yet' }[r.now] ?? '' }),
-    r.unsure && el('p', { textContent: `${paper ? 'Strong enough on paper, but t' : 'T'}his boss has rules of its own that I can't fully count, so I won't promise a win until you've beaten this stage.` }),
+    r.unsure && el('p', { textContent: `${paper ? 'Strong enough on paper, but t' : 'T'}his boss has rules of its own, and this estimate hasn't been compared with enough real wins. So I won't promise a win until you've beaten this stage.` }),
     r.shaky && !won && el('p', { textContent: "Turn order can decide this one: a few points of speed more or less turn the estimate around. If you lose, try a small speed change before you spend a lot on upgrades." }),
     advice && el('p', { textContent: advice }),
     r.tryStage && el('button', { type: 'button', textContent: `Try ${r.tryName} first`, onclick: () => { stageAt = r.tryStage; save('stage', stageAt); drawStages(); scrollTo(0, 0); } }),
@@ -831,7 +928,7 @@ function readyBox(t) {
     r.now !== 'Likely' && !paper && r.first.length > 0 && el('h3', { textContent: 'Upgrade these first' }),
     r.now !== 'Likely' && !paper && r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`, x.to.silver != null && el('small', { textContent: `About ${silver(x.to.silver)} silver` })))),
     r.now !== 'Likely' && !paper && silverNote(r.first.map(x => x.to)),
-    el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count a few passives, masteries and boss rules." }));
+    el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count a few rare passives of champions." }));
 }
 
 /** Old, or from before leaders were read. */
@@ -918,8 +1015,8 @@ function drawChampion() {
     result.best && (result.best.verdict === 'NotYet' && build?.gear.length && build.gear.every(g => g.alreadyOn) ? el('p', { textContent: "None of your gear gets closer without giving something up, so this is what's on now." })
       : el('p', {}, el('b', { textContent: 'With this gear: ' }), verdict(result.best), `. ${soloText(result.best)}`)),
     result.now.bossRules?.length > 0 && el('p', { className: 'fine', textContent: `The boss has rules this can't count (${result.now.bossRules.join(', ')}), so it never says Likely here.` }),
-    el('p', { className: 'fine', textContent: "An estimate with average luck. A few passives, masteries and boss rules aren't counted." }),
-    result.oldSync && el('p', { className: 'fine', textContent: 'Sync once to count all of this champion\'s passives and masteries. Until then this can be off.' }), result.oldSync && syncButton())]);
+    el('p', { className: 'fine', textContent: "An estimate with average luck. A few rare passives of champions aren't counted." }),
+    result.oldSync && el('p', { className: 'fine', textContent: 'Sync once to count all passives and masteries, also the bosses\'. Until then this can be off.' }), result.oldSync && syncButton())]);
 
   const place = build && { goal: build.goal }, c = current, done = b => { builds = builds.map(x => x.goal === b.goal ? b : x); if (current === c) drawChampion(); };
   const stats = build ? statsTable(build.now, build.stats, raisable(build) ? s => openTrial(c, place, build, s, done) : null, undefined, locksOf(c, build)) : worn && !tab ? statsTable(worn.stats) : null;
@@ -1276,7 +1373,7 @@ function gaugeBox(ids, builds, first = '') {
       el('ul', {}, ...can.map(x => el('li', {}, el('span', { textContent: name(x) }),
         el('span', {}, el('b', { textContent: far(x.now) }), x.now.maybe > (x.now.likely ?? 0) && el('small', { textContent: `, maybe ${x.now.maybe}` }), x.geared && x.geared.likely !== x.now.likely && el('span', { className: 'gain', textContent: ` \u2192 ${far(x.geared)}` }))))),
       none.length > 0 && el('p', { className: 'soft', textContent: `Not yet: ${none.map(name).join('; ')}.` }),
-      el('p', { className: 'fine', textContent: "An estimate. It can't count a few passives, masteries and boss rules, so go up one stage at a time." }));
+      el('p', { className: 'fine', textContent: "An estimate. It can't count a few rare passives of champions, so go up one stage at a time." }));
   }).catch(e => { gauges.delete(key); box.replaceChildren(el('p', { className: 'error', textContent: e.message })); });
   return box;
 }
@@ -1339,7 +1436,7 @@ function slipped(mine, build) {
 let trial = null;
 /** place: where the build is shown. done: called with the build after keeping one or going back. */
 function openTrial(c, place, build, stat, done) {
-  trial = { c, place, done, saved: build, base: build.suggested ?? build, shown: build, raised: { ...build.raised }, wanted: { ...build.raised }, anyone: pool() === 'anyone', choosing: !stat, busy: false, note: '', error: '', locked: locksOf(c, build) };
+  trial = { c, place, done, saved: build, base: build.suggested ?? build, shown: build, raised: { ...build.raised }, wanted: { ...build.raised }, anyone: !!choices.borrowAll, choosing: !stat, busy: false, note: '', error: '', locked: locksOf(c, build) };
   const job = trial;
   job.must = mustBox(c, place, build => {
     // The suggestion itself has the set from now on, and what was asked for is looked for again from there.
@@ -1401,7 +1498,7 @@ function drawTrial() {
     const anyone = el('input', { type: 'checkbox', checked: trial.anyone, onchange: () => { trial.anyone = anyone.checked; } });
     $('tryBody').replaceChildren(...[el('p', { className: 'soft', textContent: `The least ${c.name} should have. Leave the rest on Any. The small numbers are what this build gives.` }), trial.must, ...statSliders(trial.wanted, saved.stats), note && el('p', { className: 'flag', textContent: note }),
       Object.keys(trial.locked).length > 0 && el('p', { className: 'flag', textContent: `Locked: ${lockedText(trial.locked)}. These stay the same, or within 5% if there's no other way.` }),
-      el('label', { className: 'switch' }, anyone, el('span', { textContent: 'Also use gear other champions are wearing' })), el('p', { className: 'fine', textContent: 'Champions set to Keep gear always keep theirs.' }), el('p', { className: 'error', textContent: error })].filter(Boolean));
+      el('label', { className: 'switch' }, anyone, el('span', { textContent: 'Also use gear other champions are wearing' })), el('p', { className: 'fine', textContent: keptText() }), el('p', { className: 'error', textContent: error })].filter(Boolean));
     if (busy) $('tryBody').append(testedBox());
     $('tryNo').textContent = 'Close';
     $('tryNo').disabled = $('tryYes').disabled = busy;
@@ -1416,12 +1513,13 @@ function drawTrial() {
     busy ? el('p', { textContent: trial.fitting || !stat ? 'Looking for gear...' : `Looking for gear with more ${statNames[stat]}...` }) : changed && el('div', { className: 'info trade' },
       el('p', {}, el('b', { className: 'up', textContent: 'You gain: ' }), list(true) || 'nothing'), el('p', {}, el('b', { className: 'down', textContent: 'You give up: ' }), list(false) || 'nothing')),
     !busy && !noPc && changed && swapsAny(shown) && el('button', { type: 'button', className: 'wide', textContent: 'Keep and send to Raid', onclick: sendTrial }),
-    !busy && note && el('p', { className: 'flag', textContent: note }), error && el('p', { className: 'error', textContent: error }),
+    !busy && note && !stat && el('p', { className: 'flag', textContent: note }), error && !stat && el('p', { className: 'error', textContent: error }),
     el('button', { type: 'button', className: 'wide', textContent: 'Choose other stats', disabled: busy, onclick: () => { trial.choosing = true; trial.wanted = { ...trial.wanted, ...trial.met === undefined && trial.raised }; $('tryDialog').scrollTop = 0; drawTrial(); } }),
-    statsTable(base.stats, shown.stats, busy ? () => {} : raise, ['Suggested', 'Yours'], trial.locked),
+    statsTable(base.stats, shown.stats, raise, ['Suggested', 'Yours'], trial.locked, { busy, stat, text: !busy && (error || note) }),
     other.length > 0 && el('h3', { textContent: `Uses ${other.length} other ${other.length === 1 ? 'piece' : 'pieces'}` }),
     other.length > 0 && el('ul', { className: 'swaps' }, ...other.map(g => el('li', {}, item(g))))].filter(Boolean));
   $('tryDialog').scrollTop = top;
+  $('tryBody').querySelector('.looking, .answer')?.scrollIntoView({ block: 'nearest' });
   $('tryNo').textContent = changed || saved.suggested ? 'Back to suggested' : 'Close';
   $('tryYes').disabled = busy || shown === saved || !changed;
   $('tryNo').disabled = busy;
@@ -1450,14 +1548,16 @@ function yourVersion(c, place, build, done) {
 }
 
 /** Stats now, or now against a build. With raise, every stat gets a + that calls it, and a name that locks it in mine. */
-function statsTable(now, after = null, raise = null, titles = ['Now', 'Build'], mine = null) {
+function statsTable(now, after = null, raise = null, titles = ['Now', 'Build'], mine = null, tried = {}) {
   const cell = (text, className = '') => el('span', { textContent: text, className });
-  const rows = Object.entries(now).map(([s, before]) => {
+  const rows = Object.entries(now).flatMap(([s, before]) => {
     if (!after) return el('div', {}, cell(statNames[s] ?? s), cell(showStat(s, before), 'value'));
     const d = after[s] - before;
-    return el('div', {}, raise && mine ? lockButton(s, after[s], mine) : cell(statNames[s] ?? s), cell(showStat(s, before)), cell(showStat(s, after[s]), 'value'),
+    return [el('div', {}, raise && mine ? lockButton(s, after[s], mine) : cell(statNames[s] ?? s), cell(showStat(s, before)), cell(showStat(s, after[s]), 'value'),
       cell(d === 0 ? 'same' : `${d > 0 ? '+' : '\u2212'}${showStat(s, Math.abs(d))}`, d > 0 ? 'up' : d < 0 ? 'down' : 'soft'),
-      raise && el('button', { type: 'button', textContent: '+', ariaLabel: `Raise ${statNames[s] ?? s}`, disabled: s === 'CritRate' && after[s] >= 100, onclick: () => raise(s) }));
+      raise && el('button', { type: 'button', className: tried.busy && tried.stat === s ? 'looking' : '', textContent: tried.busy && tried.stat === s ? '\u2026' : '+', ariaLabel: `Raise ${statNames[s] ?? s}`, disabled: !!tried.busy || s === 'CritRate' && after[s] >= 100, onclick: () => raise(s) })),
+      // The answer belongs next to the button: at the top of the window nobody sees it.
+      ...tried.stat === s && tried.text ? [el('p', { className: 'flag answer', role: 'status', textContent: tried.text })] : []];
   });
   if (after) rows.unshift(el('div', { className: 'head' }, cell(''), cell(titles[0]), cell(titles[1]), cell('Change'), raise && cell('')));
   return el('div', { className: after ? (raise ? 'stats raise' : 'stats') : 'stats plain' }, ...rows);
@@ -1479,7 +1579,7 @@ const setsAsked = c => choices.mustHave?.[c.id] ?? [], setsKey = l => JSON.strin
 /** The least a champion should have: its own numbers, and for the other stats those for everybody. */
 const minsOf = c => ({ ...Object.fromEntries(Object.entries(choices.minStats ?? {}).filter(([s, v]) => v > 0 && (s !== 'Accuracy' || c.usesAccuracy))), ...choices.ownMins?.[c.id] });
 const minsKey = m => JSON.stringify(Object.entries(m ?? {}).sort()), minsText = m => statList.filter(s => m[s]).map(s => `${statNames[s]} ${showStat(s, m[s])}`).join(', ');
-const pool = () => choices.borrowAll ? 'anyone' : choices.borrow ? 'weaker' : 'free';
+const pool = () => choices.borrowAll ? choices.evenKept ? 'all' : 'anyone' : choices.borrow ? 'weaker' : 'free';
 /** Whether a build was found while other gear was allowed. Builds from before this was saved count as made with free gear. */
 const poolChanged = b => (b.pool ?? 'free') !== pool();
 const poolFlag = found => {
@@ -1624,12 +1724,13 @@ $('keep').onclick = () => {
   saveChoice({ keepGear: keep ? [...others, id] : others }, 'keepChampion', { champion: id, keep });
 };
 /** Whose gear searches may use, on every page that searches. */
-const poolNames = { anyone: 'From everyone, except Keep gear', weaker: 'Free gear, and from weaker champions with the same role', free: 'Only gear nobody wears' };
+const keptText = () => pool() === 'all' ? 'Keep gear is ignored now, as chosen under Gear to use.' : 'Champions set to Keep gear always keep theirs.';
+const poolNames = { anyone: 'From everyone, except Keep gear', all: "Everyone's gear, even Keep gear champions", weaker: 'Free gear, and from weaker champions with the same role', free: 'Only gear nobody wears' };
 function drawPools() {
-  for (const box of document.querySelectorAll('.pool')) box.replaceChildren(select('Gear to use', Object.entries(poolNames).map(([v, text]) => option(v, text, v === pool())), choosePool));
+  for (const box of document.querySelectorAll('.pool')) box.replaceChildren(select('Gear to use', Object.entries(poolNames).map(([v, text]) => option(v, text, v === pool())), choosePool), ...pool() === 'all' ? [el('p', { className: 'fine', textContent: 'Keep gear is ignored while this is on. Pieces from those champions say so.' })] : []);
 }
 async function choosePool(v) {
-  const change = { borrow: v === 'weaker', borrowAll: v === 'anyone' };
+  const change = { borrow: v === 'weaker', borrowAll: v === 'anyone' || v === 'all', evenKept: v === 'all' };
   if (!$('champion').hidden) return saveChoice(change, 'saveChoices', { choices: change });
   choices = { ...choices, ...change };
   try { choices = await ask('saveChoices', { choices: change }); } catch (e) { for (const id of ['stageError', 'pvpError', 'teamError']) $(id).textContent = e.message; }

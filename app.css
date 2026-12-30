@@ -495,7 +495,7 @@ dialog h2 { margin-top: 0; font-size: 20px; letter-spacing: -.01em; }
 .light :is(#nav, #gearTools.over, .stick) { background: var(--deep); }
 .light :is(.card, dialog) { box-shadow: inset 0 0 0 1px var(--edge); }
 .trade + .wide { margin-top: 14px; }
-@media (max-width: 480px) { #stageMode button { padding-inline: 8px; font-size: 13px; } } /* four fit on a small phone */
+@media (max-width: 480px) { #stageMode { flex-wrap: wrap; } #stageMode button { flex: 1 1 30%; padding-inline: 8px; font-size: 13px; } } /* two rows on a phone, so none is hidden */
 
 /* Events */
 progress { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 8px; margin: 12px 0; border: 0; border-radius: 99px; overflow: hidden; background: rgb(255 255 255 / .09); }
@@ -577,3 +577,14 @@ progress::-moz-progress-bar { border-radius: 99px; background: var(--gold); }
   #pages h2 { margin: 0 12px 4px; font: 600 12px var(--font); color: var(--soft); }
   #nav #pages a { min-height: 32px; font-weight: 400; font-size: 13px; }
 }
+
+/* What came of a + in the stats table, right under its row. */
+.stats .answer { margin: 2px 0 8px; padding: 0 14px; }
+.stats button.looking { opacity: 1; }
+
+/* Faction Wars: every crypt with its team */
+.cryptBar { display: flex; gap: 10px; margin: 14px 0; }
+.cryptBar button { flex: 1; }
+#crypts > label { max-width: 420px; }
+.crypts .person:disabled { opacity: 1; cursor: default; }
+.crypts .faces { margin-top: 6px; }
