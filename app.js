@@ -1791,7 +1791,12 @@ async function openCleanup() {
   drawCleanup();
 }
 addEventListener('scroll', () => $('gearTools').classList.toggle('over', $('gearTools').getBoundingClientRect().top <= 0), { passive: true });
-const forSlot = list => list.filter(x => !cleanSlot || x.gear.slot === cleanSlot);
+/** The pieces of a list for the chosen slot, sets together: by name to sell, and the set with the best piece first to roll. */
+function forSlot(list) {
+  const some = list.filter(x => !cleanSlot || x.gear.slot === cleanSlot), sets = [...new Set(some.map(x => x.gear.set))];
+  if (cleanTab === 'sell') { sets.sort((a, b) => (a === 'None') - (b === 'None') || a.localeCompare(b)); some.sort((a, b) => slots.indexOf(a.gear.slot) - slots.indexOf(b.gear.slot)); }
+  return sets.flatMap(s => some.filter(x => x.gear.set === s));
+}
 const pieces = n => `${count(n)} ${n === 1 ? 'piece' : 'pieces'}`;
 function drawCleanup() {
   const { ready, total, inUse, keep, roll, sell, kept } = cleanup;
@@ -1815,11 +1820,11 @@ function drawCleanup() {
   $('gearPlan').replaceChildren(...[
     list.length > 0 && el('p', { className: 'cleanSum' }, el('b', { textContent: pieces(list.length) }), worth > 0 && ` ${selling ? 'worth' : 'to try, for'} about ${silver(worth)} silver`),
     el('p', { className: 'soft', textContent: !all.length ? selling ? 'Nothing to sell right now. Your spare gear is worth keeping.' : 'Nothing worth rolling right now.'
-      : selling ? 'Tap a piece to see why, or to keep it. You press Sell in Raid yourself.' : 'Best first. Upgrade one to +8 in Raid, then sync to see if it was worth it.' }),
+      : selling ? 'Tap a piece to see why, or to keep it. You press Sell in Raid yourself.' : 'The set with your best piece comes first. Upgrade one to +8 in Raid, then sync to see if it was worth it.' }),
     selling && list.length > 0 && (noPc ? pcButton('Select these in Raid') : el('button', { type: 'button', className: 'wide main', textContent: `Select ${list.length === 1 ? 'it' : `these ${list.length}`} in Raid`, onclick: () => openSell(list) })),
     !selling && roll.length > 0 && eventTip(),
     !selling && roll.length > 0 && !noPc && el('div', { className: 'info keptNote' }, el('span', { textContent: 'Upgraded something?' }), syncButton()),
-    ...selling && !cleanSlot ? found.map(s => { const l = sell.filter(x => x.gear.slot === s); return el('section', {}, el('h2', { className: 'cleanHead' }, s, el('small', { textContent: ` ${l.length}` })), grid(l)); }) : [grid(list)],
+    ...[...new Set(list.map(x => x.gear.set))].map(s => { const l = list.filter(x => x.gear.set === s); return el('section', {}, el('h2', { className: 'cleanHead' }, setName(l[0].gear), el('small', { textContent: ` ${l.length}` })), grid(l)); }),
     kept.length > 0 && el('div', { className: 'info keptNote' }, el('span', { textContent: `You chose to keep ${pieces(kept.length)}.` }), el('button', { type: 'button', textContent: 'Judge them again', onclick: async () => {
       $('gearError').textContent = '';
       try { cleanup = await ask('forgetKept'); drawCleanup(); } catch (e) { $('gearError').textContent = e.message; }
