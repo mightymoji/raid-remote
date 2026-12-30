@@ -588,3 +588,9 @@ progress::-moz-progress-bar { border-radius: 99px; background: var(--gold); }
 #crypts > label { max-width: 420px; }
 .crypts .person:disabled { opacity: 1; cursor: default; }
 .crypts .faces { margin-top: 6px; }
+.charm + .charm { margin-top: 12px; }
+.charm > .soft { margin-left: 8px; font-size: 13px; }
+.charm > p { margin: 4px 0 0; }
+dialog .charm > details, .charm > details { margin-top: 2px; padding: 0; background: none; box-shadow: none; }
+.charm summary { padding: 4px 0; font-size: 13px; font-weight: 400; color: var(--soft); }
+.charms > h3 { margin: 18px 0 8px; }

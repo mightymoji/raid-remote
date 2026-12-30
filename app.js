@@ -974,6 +974,28 @@ async function openChampion(c) {
   suggestBuild();
 }
 
+// Which blessing and relic suit a champion. Only advice: nothing is chosen in Raid.
+let charmsKnown = { at: null };
+function charmBox(c) {
+  const box = el('div', { className: 'info charms' }, el('p', { className: 'soft', textContent: 'Looking at what suits them...' }));
+  if (charmsKnown.at !== status.syncedAt) charmsKnown = { at: status.syncedAt, of: new Map() };
+  const link = (href, textContent) => el('a', { href, textContent, target: '_blank', rel: 'noopener noreferrer' });
+  const pick = (p, mine, relic) => el('div', { className: 'charm' },
+    el('b', { textContent: p.name }), el('span', { className: 'soft', textContent: [p.rarity, mine && `rank ${p.rank}, level ${p.level}`, p.tier && `guides rate it ${p.tier}`, relic && !mine && p.place !== 'Bosses and Arena' && `for ${p.place === 'Bosses' ? 'dungeons and bosses' : 'the Arena'}`].filter(Boolean).join(', ') }),
+    el('p', { textContent: `${p.why}.${p.wornBy ? ` ${p.wornBy} wears it now.` : ''}` }), el('details', {}, el('summary', { textContent: 'What it does' }), el('p', { className: 'fine', textContent: p.text })));
+  const part = (title, list, none, mine, relic) => [el('h3', { textContent: title }), ...list.length ? list.map(p => pick(p, mine, relic)) : [el('p', { className: 'soft', textContent: none })]];
+  const fill = a => box.replaceChildren(...!a.ready ? [el('p', { textContent: 'Sync once, and this shows which blessing and relic suit them.' }), syncButton()] : [
+    el('p', { textContent: `Now: ${a.blessing ?? 'no blessing'}, ${a.relic ?? 'no relic'}. Awakening: ${a.awakening} of 6 stars.` }),
+    ...a.notes.map(textContent => el('p', { className: 'soft', textContent })),
+    ...part('Blessing for dungeons and bosses', a.bosses, 'Nothing stands out for them.'), ...part('Blessing for the Arena', a.arena, 'Nothing stands out for them.'),
+    ...part('Best relics you have', a.mine, 'None of your relics suits them.', true, true), ...part('Relics to aim for', a.best, 'Nothing stands out for them.', false, true),
+    el('p', { className: 'fine' }, 'Advice only: you choose in Raid. It goes by their skills, stats, role and awakening, and by the ratings of ', link('https://ayumilove.net/raid-shadow-legends-champion-blessings-guide/', 'Ayumilove'), ' and ', link('https://www.inteleria.com/raid-shadow-legends-relic-tier-list/', 'InTeleria'), '. The app\'s fights don\'t count what blessings and relics do.')]);
+  const known = charmsKnown.of.get(c.id);
+  if (known) fill(known);
+  else ask('charms', { champion: c.id }).then(a => { charmsKnown.of?.set(c.id, a); fill(a); }, e => box.replaceChildren(el('p', { className: 'error', textContent: e.message })));
+  return box;
+}
+
 const sharedGoals = () => goals.filter(g => g.champion == null);
 const stageNow = () => stagesOf().find(s => s.id === stageAt);
 function buildShown() {
@@ -1024,7 +1046,7 @@ function drawChampion() {
   if (stats) { $('stats').className = stats.className; $('stats').replaceChildren(...stats.childNodes); }
   $('swaps').replaceChildren(...build ? [raisable(build) && raiseHint(c, place, build, done), yourVersion(c, place, build, done), damageBox(c, build), presetBox(c, build), ...swapList(build), sendNeedsPc(build)].filter(Boolean) : []);
   $('sendSpot').replaceChildren(...[build && sendButton(c, build, null, () => sendShown(c, build))].filter(Boolean));
-  $('skills').replaceChildren(...tab ? [] : [el('h2', { textContent: 'Skills' }), el('div', { className: 'info' }, ...current.skills.map(k => el('div', { className: 'skill' },
+  $('skills').replaceChildren(...tab ? [] : [el('h2', { textContent: 'Blessing and relic' }), charmBox(c), el('h2', { textContent: 'Skills' }), el('div', { className: 'info' }, ...current.skills.map(k => el('div', { className: 'skill' },
     el('b', { textContent: k.cooldown ? `${k.name} (${k.cooldown}-turn cooldown)` : k.name }), k.text)),
     ...(current.auras ?? []).map(a => el('div', { className: 'skill' }, el('b', { textContent: 'Aura, when leading' }), a)))]);
   $('fine').textContent = build ? searchNote(build) : '';
