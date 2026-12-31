@@ -1906,7 +1906,7 @@ function drawCleanup() {
     el('details', { className: 'cleanHow' }, el('summary', { textContent: 'How this works' }),
       el('p', { textContent: `You have ${pieces(total)}: ${count(inUse)} in use, ${count(keep)} worth keeping, ${roll.length} to roll first and ${sell.length} you could sell.` }),
       el('p', { textContent: 'In use means worn, in a preset in Raid, or in a build, team or favorite saved here. Those are never suggested, and neither are your best spare pieces for each kind of champion. Of every set you have enough pieces to complete, the best spare one for each slot stays too, so a sale never breaks up a set.' }),
-      el('p', { textContent: "Every set is judged for the champions it helps: Savage for damage, Curing for healers, Toxic for debuffers. The rest is this app's own judgement of how well the stats fit that. It doesn't know what you're planning." })),
+      el('p', { textContent: "Every set is judged for the champions it helps: Savage for damage, Curing for healers, Accuracy for champions with debuffs, attackers included. The rest is this app's own judgement of how well the stats fit that. It doesn't know what you're planning." })),
   ].filter(Boolean));
 }
 /** One piece in a sheet, with the ones around it a tap away. */
