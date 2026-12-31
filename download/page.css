@@ -16,7 +16,9 @@ section { padding: 26px; border-radius: 14px; background: #121a27; box-shadow: i
 .button { display: inline-block; margin: 6px 0 16px; padding: 13px 24px; border-radius: 9px; background: var(--gold); color: #1f1503; box-shadow: inset 0 1px rgb(255 255 255 / .25); font-weight: 600; text-decoration: none; transition: background .15s; }
 .button:hover { background: #ecbf66; }
 a { color: var(--gold); }
-ol { margin: 0; padding-left: 22px; }
+ol, ul { margin: 0; padding-left: 22px; }
+h3 { margin: 18px 0 4px; font: 600 16px/1.4 var(--display); }
+h2 + h3 { margin-top: 0; }
 li { padding: 4px 0; }
 code { font-size: 13px; overflow-wrap: anywhere; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
