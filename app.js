@@ -971,12 +971,11 @@ function fightBox(t) {
     now.error && el('p', { className: 'flag', textContent: now.error }),
     el('div', { className: 'teamBar' }, el('button', { type: 'button', className: 'main', textContent: 'Create report', onclick: make }), cancel));
   const done = () => { toldFights[key] = { won: now.won, turns: now.turns, damage: now.damage }; const all = Object.keys(toldFights); while (all.length > 60) delete toldFights[all.shift()]; save('toldFights', toldFights); };
-  // A web address can only be so long. What the log says can wait then.
-  const title = `Fight: ${t.name}, ${byDamage ? `${now.damage} million` : now.won ? 'won' : 'lost'}`, page = x => `https://github.com/mightymoji/raid-remote/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(`\`\`\`\n${x}\n\`\`\``)}`;
-  const link = page(now.text).length < 7500 ? page(now.text) : page(now.text.split('\n\nLast problems')[0]).length < 7500 ? page(now.text.split('\n\nLast problems')[0]) : `https://github.com/mightymoji/raid-remote/issues/new?title=${encodeURIComponent(title)}`;
+  // GitHub answers a long address with an error page, so the report goes along on the clipboard.
+  const title = `Fight: ${t.name}, ${byDamage ? `${now.damage} million` : now.won ? 'won' : 'lost'}`, link = `https://github.com/mightymoji/raid-remote/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent('Paste the report here.')}`;
   return el('div', { className: 'info fight' }, el('b', { textContent: 'Report ready' }),
-    el('p', { textContent: "Nothing is sent automatically. Posting on GitHub needs a free account, and the report will be public there." }),
-    el('div', { className: 'teamBar' }, el('a', { className: 'button main', href: link, target: '_blank', rel: 'noopener noreferrer', textContent: 'Post on GitHub', onclick: done }),
+    el('p', { textContent: "Nothing is sent automatically. Post on GitHub copies the report and opens a new issue: paste the report there. It needs a free account, and the report will be public." }),
+    el('div', { className: 'teamBar' }, el('a', { className: 'button main', href: link, target: '_blank', rel: 'noopener noreferrer', textContent: 'Post on GitHub', onclick: e => { done(); copyText(e.currentTarget, now.text, 'Post on GitHub'); } }),
       el('button', { type: 'button', textContent: 'Copy report', onclick: e => { done(); copyText(e.currentTarget, now.text, 'Copy report'); } }),
       navigator.share && el('button', { type: 'button', textContent: 'Share', onclick: () => { done(); navigator.share({ title, text: now.text }).catch(() => {}); } }),
       el('button', { type: 'button', textContent: 'Close', onclick: () => { delete openFights[key]; again(); } })),
