@@ -912,13 +912,15 @@ function eventTip() {
 function readyBox(t) {
   const r = t.ready;
   if (!r) return false;
-  const millions = n => (n / 1e6).toFixed(n < 1e7 ? 1 : 0), range = r.high > 0 && millions(r.low) !== millions(r.high);
+  // Under a million in thousands, or a weak team would read "0.0 million".
+  const tiny = Math.max(r.high ?? 0, r.damage ?? 0) < 1e6, unit = tiny ? 'thousand' : 'million', millions = n => tiny ? String(Math.round(n / 1e3)) : (n / 1e6).toFixed(n < 1e7 ? 1 : 0), range = r.high > 0 && millions(r.low) !== millions(r.high);
   // Saved before 0.37.1: without the range, so it's asked for once.
   if (r.damage && r.high == null && !t.asked) { t.asked = true; ask('teamReady', { stage: t.stage }).then(x => { if (x?.high) { t.ready = x; if (stageView) drawBest(); } }, () => {}); }
   if (r.damage) return el('div', { className: 'info ready' },
-    el('b', { textContent: range ? `About ${millions(r.low)} to ${millions(r.high)} million damage` : `About ${millions(r.damage)} million damage` }),
-    range && el('p', { textContent: `Around ${millions(r.damage)} million with average luck. The low number is the same fight with bad luck, the high one with good luck. A very lucky or unlucky fight can still land outside.` }),
-    el('p', { textContent: `The team lasts until about the boss\u0027s turn ${r.bossTurns}. Teams are compared by the damage with average luck here, because damage is what counts and nobody has to win.` }),
+    el('b', { textContent: range ? `About ${millions(r.low)} to ${millions(r.high)} ${unit} damage` : `About ${millions(r.damage)} ${unit} damage` }),
+    range && el('p', { textContent: `Around ${millions(r.damage)} ${unit} with average luck. The low number is the same fight with bad luck, the high one with good luck. A very lucky or unlucky fight can still land outside.` }),
+    el('p', { textContent: `${Math.floor(t.stage / 1e6) === 8 ? `The team lasts for about ${r.bossTurns} turns of the heads together.` : `The team lasts until about the boss\u0027s turn ${r.bossTurns}.`} Teams are compared by the damage with average luck here, because damage is what counts and nobody has to win.` }),
+    Math.floor(t.stage / 1e6) === 8 && el('p', { textContent: 'The estimate attacks a head that has devoured a champion first, then an Exposed Neck, then the weakest head.' }),
     el('p', { textContent: "It hasn\u0027t been compared with enough real fights yet. If your own team really does more than this, keep it: star it with Favorite equipped." }),
     r.first.length > 0 && el('h3', { textContent: 'Upgrade these first' }),
     r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`))));
