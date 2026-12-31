@@ -781,7 +781,8 @@ function drawBest() {
         el('div', {}, ...[
           el('p', { className: 'soft', textContent: 'Tap a champion to see their gear, or to choose the stats you want for them.' }),
           setButton(t.members.map(m => m.championId), t.members.filter(m => m.source !== 'Worn').map(m => m.championId)),
-          readyBox(t)].filter(Boolean)),
+          readyBox(t),
+          fightBox(t)].filter(Boolean)),
         el('div', {}, ...[
           targetBox(t),
           gaugeBox(t.members.map(m => m.championId), t.members.map(m => m.build), t.place),
@@ -938,6 +939,43 @@ function readyBox(t) {
     r.now !== 'Likely' && !paper && r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`, x.to.silver != null && el('small', { textContent: `About ${silver(x.to.silver)} silver` })))),
     r.now !== 'Likely' && !paper && silverNote(r.first.map(x => x.to)),
     el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count a few rare passives of champions." }));
+}
+
+/** A report of a real fight, as text to compare with the estimate. Only when the player taps the button, and nothing leaves the device by itself. */
+const toldFights = saved('toldFights', {}), openFights = {};
+function fightBox(t) {
+  if (!t.ready) return false;
+  const key = `${t.stage}|${gearKey(t)}`, byDamage = !!t.ready.damage, now = openFights[key];
+  const again = () => { if (stageView) drawBest(); };
+  // Only a button, never a question that pops up.
+  if (!now) return el('button', { type: 'button', className: 'fightOpen', textContent: toldFights[key] ? 'Show my report again' : 'Report how it went', onclick: () => { openFights[key] = { ...toldFights[key] }; if (toldFights[key]) make(); else again(); } });
+  async function make() {
+    const f = openFights[key];
+    f.error = '';
+    try { f.text = await ask('fightReport', { stage: t.stage, version: `${noPc ? 'Raid Remote Go' : 'Raid Remote'} ${running}`.trim(), fight: { won: f.won ?? null, turns: f.turns || null, damage: f.damage ? f.damage * 1e6 : null } }); }
+    catch (e) { f.error = e.message; }
+    again();
+  }
+  const number = (label, name, hint) => el('label', {}, label, el('input', { type: 'number', inputMode: 'decimal', min: 0, step: 'any', placeholder: hint, value: now[name] ?? '', oninput: e => { now[name] = e.target.valueAsNumber || null; } }));
+  const cancel = el('button', { type: 'button', textContent: 'Cancel', onclick: () => { delete openFights[key]; again(); } });
+  if (!byDamage && now.won == null) return el('div', { className: 'info fight' }, el('b', { textContent: 'Did this team win?' }),
+    el('p', { textContent: 'Every result helps to make the estimates better for everybody.' }),
+    el('div', { className: 'teamBar' }, ...[['It won', true], ['It lost', false]].map(([text, won]) => el('button', { type: 'button', textContent: text, onclick: () => { now.won = won; again(); } })), cancel));
+  if (!now.text) return el('div', { className: 'info fight' }, el('b', { textContent: byDamage ? 'How much damage did it do?' : now.won ? 'Good fight! A little more, if you know it' : 'Sorry to hear that. A little more, if you know it' }),
+    el('div', { className: 'fightNumbers' }, number(byDamage ? 'Damage, in millions' : 'Damage, in millions (optional)', 'damage', '12.5'), number('Turns (optional)', 'turns', '130')),
+    now.error && el('p', { className: 'flag', textContent: now.error }),
+    el('div', { className: 'teamBar' }, el('button', { type: 'button', className: 'main', textContent: 'Make the report', onclick: make }), cancel));
+  const done = () => { toldFights[key] = { won: now.won, turns: now.turns, damage: now.damage }; const all = Object.keys(toldFights); while (all.length > 60) delete toldFights[all.shift()]; save('toldFights', toldFights); };
+  // A web address can only be so long. What the log says can wait then.
+  const title = `Fight: ${t.name}, ${byDamage ? `${now.damage} million` : now.won ? 'won' : 'lost'}`, page = x => `https://github.com/mightymoji/raid-remote/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(`\`\`\`\n${x}\n\`\`\``)}`;
+  const link = page(now.text).length < 7500 ? page(now.text) : page(now.text.split('\n\nLast problems')[0]).length < 7500 ? page(now.text.split('\n\nLast problems')[0]) : `https://github.com/mightymoji/raid-remote/issues/new?title=${encodeURIComponent(title)}`;
+  return el('div', { className: 'info fight' }, el('b', { textContent: 'Your report is ready' }),
+    el('p', { textContent: "Nothing was sent yet. Post it on GitHub and the developer will see it. It needs a free GitHub account, and everybody can read it there. You can also copy it and share it another way." }),
+    el('div', { className: 'teamBar' }, el('a', { className: 'button main', href: link, target: '_blank', rel: 'noopener noreferrer', textContent: 'Post on GitHub', onclick: done }),
+      el('button', { type: 'button', textContent: 'Copy the report', onclick: e => { done(); copyText(e.currentTarget, now.text, 'Copy the report'); } }),
+      navigator.share && el('button', { type: 'button', textContent: 'Share', onclick: () => { done(); navigator.share({ title, text: now.text }).catch(() => {}); } }),
+      el('button', { type: 'button', textContent: 'Close', onclick: () => { delete openFights[key]; again(); } })),
+    el('details', {}, el('summary', { textContent: "What's in it" }), el('p', { className: 'fine', textContent: `This team's champions with their stats, sets, skills and masteries, what the app expected${noPc ? '' : ', and the last problems from the log'}. Not your name, your account or your other champions.` }), el('pre', { textContent: now.text })));
 }
 
 /** Old, or from before leaders were read. */
@@ -1174,7 +1212,7 @@ function presetFor(build, place) {
   const names = [...new Set(ids.sort((a, b) => a - b).map(id => stagePreset(id)).filter(Boolean))];
   return { name: names[0] ?? 'Dungeon', same: names.slice(1) };
 }
-async function copyText(button, text) {
+async function copyText(button, text, name = 'Copy name') {
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch { /* only allowed on https */
     const box = el('textarea', { value: text, readOnly: true, className: 'copyBox' });
@@ -1185,7 +1223,7 @@ async function copyText(button, text) {
     button.focus();
   }
   button.textContent = ok ? 'Copied' : "Can't copy here";
-  setTimeout(() => { button.textContent = 'Copy name'; }, 2000);
+  setTimeout(() => { button.textContent = name; }, 2000);
 }
 function presetBox(c, build, place) {
   if (!swapsAny(build)) return null;
