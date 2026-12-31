@@ -445,7 +445,7 @@ function stagePicker(onpick, farm = false) {
       pick(near((p.levels.find(l => l.difficulty === at.level.difficulty) ?? p.levels[0]).stages));
     }),
     select('Difficulty', at.place.levels.map(l => option(l.difficulty, l.difficulty || 'Normal', l === at.level)), d => pick(near(at.place.levels.find(l => l.difficulty === d).stages))),
-    select('Stage', at.level.stages.map(s => option(s.id, s.name, s.id === at.id)), id => pick(Number(id))));
+    at.level.stages.length > 1 && select('Stage', at.level.stages.map(s => option(s.id, s.name, s.id === at.id)), id => pick(Number(id))));
 }
 
 const verdicts = { Likely: 'Likely', Maybe: 'Maybe', NotYet: 'Not yet', CantEnter: "Can't enter" };
@@ -765,7 +765,7 @@ function drawBest() {
   const others = [...dungeonTeams, ...favoriteTeams.filter(f => !dungeonTeams.some(x => x.stage === f.stage))].filter(x => x.stage !== id && inCrypt(x.stage) === inCrypt(id)).toReversed().map(x => favoriteOf(x.stage) ?? x).sort((a, b) => !!favoriteOf(b.stage) - !!favoriteOf(a.stage));
   const starred = t && favoriteOf(id) && gearKey(favoriteOf(id)) === gearKey(t);
   $('bestTeam').replaceChildren(...[
-    ...!t ? [el('p', { className: 'soft', textContent: 'Starts from the team you have selected in Raid for this dungeon. It only suggests better gear, or other champions, when that looks clearly stronger.' }), el('div', { className: 'teamBar' }, equippedButton({ stage: id }))] : [
+    ...!t ? [el('p', { className: 'soft', textContent: 'Starts from the team you have selected in Raid for this dungeon. It only suggests better gear, or other champions, when that looks clearly stronger. After a fight, use Report result under the team.' }), el('div', { className: 'teamBar' }, equippedButton({ stage: id }))] : [
       status.syncedAt && new Date(t.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
       pickedFrom(t.tested),
       quickNote(),
@@ -776,13 +776,13 @@ function drawBest() {
       whyThisTeam(t, names),
       el('div', { className: 'members' }, ...t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c).map(([m, c]) => el('div', { className: 'member' }, crown(c, t.leaders?.[0]), card(c, () => openBuild(t.members.map(x => x.build), m.championId, t.name, { dungeon: id }, t.leaders?.[0])), sourceTag(m)))),
       el('div', { className: 'teamBar' }, starButton(id, t.name, !!starred, 'Favorite'), equippedButton(t), deleteButton(id, t.name)),
+      fightBox(t),
       // Side by side on a wide screen: can it win, and what does it need.
       el('div', { className: 'columns' },
         el('div', {}, ...[
           el('p', { className: 'soft', textContent: 'Tap a champion to see their gear, or to choose the stats you want for them.' }),
           setButton(t.members.map(m => m.championId), t.members.filter(m => m.source !== 'Worn').map(m => m.championId)),
-          readyBox(t),
-          fightBox(t)].filter(Boolean)),
+          readyBox(t)].filter(Boolean)),
         el('div', {}, ...[
           targetBox(t),
           gaugeBox(t.members.map(m => m.championId), t.members.map(m => m.build), t.place),
