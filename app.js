@@ -302,7 +302,7 @@ function drawFilter() {
       el('p', { className: 'fine missingTitle', textContent: `You're missing ${list.length}. None of your champions bring ${list.length === 1 ? 'this' : 'these'}:` }),
       el('ul', { className: 'missing' }, ...list.map(name => el('li', {}, icon(name), name)))];
   };
-  const look = champions.length > 0 && toggle('Show what I\'m missing', missing, () => { save('showMissing', !missing); drawFilter(); $('missingToggle').focus(); });
+  const look = champions.length > 0 && toggle('Show missing effects', missing, () => { save('showMissing', !missing); drawFilter(); $('missingToggle').focus(); });
   if (look) look.id = 'missingToggle';
   $('effects').replaceChildren(...look ? [el('div', { className: 'chips small missingRow' }, look)] : [], ...Object.entries(kinds).flatMap(([kind, title]) => {
     const list = [...number].filter(([k]) => k.startsWith(`${kind}:`)).map(([k, n]) => [k.slice(kind.length + 1), n]).sort((a, b) => a[0].localeCompare(b[0]));
@@ -599,7 +599,7 @@ function drawProven() {
 // ---- Faction Wars: the best team for every crypt
 
 const inCrypt = stage => Math.floor(stage / 1e6) === 5;
-const cryptGoals = { next: 'The next one I haven\'t beaten', '|7': 'Stage 7', '|14': 'Stage 14', '|21': 'Stage 21', 'Hard|7': 'Hard, stage 7', 'Hard|14': 'Hard, stage 14', 'Hard|21': 'Hard, stage 21' };
+const cryptGoals = { next: 'Next unbeaten stage', '|7': 'Stage 7', '|14': 'Stage 14', '|21': 'Stage 21', 'Hard|7': 'Hard, stage 7', 'Hard|14': 'Hard, stage 14', 'Hard|21': 'Hard, stage 21' };
 let cryptGoal = saved('cryptGoal', 'next'), cryptRun = null, cryptErrors = new Map();
 if (!cryptGoals[cryptGoal]) cryptGoal = 'next';
 /** Which stage of a crypt a team is wanted for. Normal comes before Hard. */
@@ -633,7 +633,7 @@ const showCrypts = () => { if (stageMode === 'factions' && !$('stages').hidden) 
 function drawCrypts() {
   if (!areas.length) return void $('crypts').replaceChildren(el('div', { className: 'info' }, el('b', { textContent: 'One sync and this is ready' }), el('p', { textContent: 'The crypts come from Raid during a sync.' }), syncButton(true)));
   const list = crypts(), can = list.filter(x => x.own), run = cryptRun, teamOf = x => dungeonTeams.find(t => t.stage === x.stage.id), missing = can.filter(x => !teamOf(x));
-  const find = el('button', { type: 'button', className: missing.length ? 'main' : '', disabled: !!bestBusy || !can.length, textContent: run ? `Finding teams... ${run.all - run.left.length} of ${run.all}` : missing.length === can.length ? 'Find my best teams' : missing.length ? `Find the other ${missing.length}` : 'Find all again', onclick: () => findCrypts(missing.length ? missing : can) });
+  const find = el('button', { type: 'button', className: missing.length ? 'main' : '', disabled: !!bestBusy || !can.length, textContent: run ? `Finding teams... ${run.all - run.left.length} of ${run.all}` : missing.length === can.length ? 'Find best teams' : missing.length ? `Find the other ${missing.length}` : 'Find all again', onclick: () => findCrypts(missing.length ? missing : can) });
   $('crypts').replaceChildren(...[
     el('p', { className: 'soft', textContent: 'Your best team for every faction, with the gear for each champion. Teams may share gear, because you play one crypt at a time.' }),
     select('Stage to find teams for', Object.entries(cryptGoals).map(([v, text]) => option(v, text, v === cryptGoal)), v => { cryptGoal = v; save('cryptGoal', v); drawCrypts(); }),
@@ -736,7 +736,7 @@ function favoriteNote(t) {
   const much = t.overFavorite >= 1 ? 'more than twice as strong as' : `about ${Math.round(t.overFavorite * 100)}% stronger than`;
   return el('div', { className: 'info' }, el('b', { textContent: t.overFavorite ? `Looks ${much} your favorite` : 'Not your favorite team' }),
     el('p', { textContent: t.overFavorite ? "By this app's estimate. Star it to make it your new favorite, or go back." : 'Star it to make it your new favorite, or go back.' }),
-    el('button', { type: 'button', textContent: 'Back to my favorite', onclick: () => teamAction(async () => { const back = await ask('useFavorite', { stage: t.stage }); dungeonTeams = [...dungeonTeams.filter(x => x.stage !== t.stage), back]; }) }));
+    el('button', { type: 'button', textContent: 'Back to favorite', onclick: () => teamAction(async () => { const back = await ask('useFavorite', { stage: t.stage }); dungeonTeams = [...dungeonTeams.filter(x => x.stage !== t.stage), back]; }) }));
 }
 
 /** How the team shown compares to the one selected in Raid for this dungeon. */
@@ -759,7 +759,7 @@ function drawBest() {
   if (!here) return;
   $('bestFind').disabled = !!bestBusy;
   $('bestFind').classList.toggle('main', !t); // one main action at a time: with a team, that's putting it in Raid
-  $('bestFind').textContent = bestBusy ? 'Finding your best team...' : t ? 'Find again' : 'Find my best team';
+  $('bestFind').textContent = bestBusy ? 'Finding your best team...' : t ? 'Find again' : 'Find best team';
   const names = ids => ids.map(byId).filter(Boolean).map(c => c.name).join(', ');
   // One row per stage, favorites first, then the newest.
   const others = [...dungeonTeams, ...favoriteTeams.filter(f => !dungeonTeams.some(x => x.stage === f.stage))].filter(x => x.stage !== id && inCrypt(x.stage) === inCrypt(id)).toReversed().map(x => favoriteOf(x.stage) ?? x).sort((a, b) => !!favoriteOf(b.stage) - !!favoriteOf(a.stage));
@@ -829,7 +829,7 @@ function drawPvp() {
   $('pvpFind').disabled = pvpBusy;
   testing($('pvpFind'), pvpBusy);
   $('pvpFind').classList.toggle('main', !t);
-  $('pvpFind').textContent = pvpBusy ? 'Finding your PvP team...' : t ? 'Find again' : `Find my best ${pvpDefense ? 'defense' : 'attack'} team`;
+  $('pvpFind').textContent = pvpBusy ? 'Finding your PvP team...' : t ? 'Find again' : `Find best ${pvpDefense ? 'defense' : 'attack'} team`;
   if (!ready) { $('pvpWish').replaceChildren(el('p', { className: 'soft', textContent: 'Sync your account first. Then the app can pick a team from your champions.' }), syncButton()); $('pvpTeam').replaceChildren(); return; }
   const levels = [0, 50, 100, 150, 200, 250, 300, 350, 400, 500], chosen = pvpWish.champions.map(byId).filter(Boolean);
   const level = (label, key) => select(label, levels.map(v => option(v, v ? count(v) : "Doesn't matter", pvpWish[key] === v)), v => wishPvp({ [key]: Number(v) }));
@@ -930,7 +930,7 @@ function readyBox(t) {
   return el('div', { className: 'info ready' },
     r.beaten && !won && el('p', { textContent: 'You have beaten this stage before.' }),
     el('b', { className: `verdict ${won ? 'Likely' : r.now}`, textContent: won ? 'You have beaten this stage' : { Likely: 'Looks strong enough', Maybe: 'Could go either way', NotYet: 'Not strong enough yet' }[r.now] ?? '' }),
-    r.unsure && el('p', { textContent: `${paper ? 'Strong enough on paper, but t' : 'T'}his boss has rules of its own, and this estimate hasn't been compared with enough real wins. So I won't promise a win until you've beaten this stage.` }),
+    r.unsure && el('p', { textContent: `${paper ? 'Strong enough on paper, but t' : 'T'}his boss has rules of its own, and this estimate hasn't been compared with enough real wins. A win can't be predicted here until you've beaten this stage.` }),
     r.shaky && !won && el('p', { textContent: "Turn order can decide this one: a few points of speed more or less turn the estimate around. If you lose, try a small speed change before you spend a lot on upgrades." }),
     advice && el('p', { textContent: advice }),
     r.tryStage && el('button', { type: 'button', textContent: `Try ${r.tryName} first`, onclick: () => { stageAt = r.tryStage; save('stage', stageAt); drawStages(); scrollTo(0, 0); } }),
@@ -948,7 +948,7 @@ function fightBox(t) {
   const key = `${t.stage}|${gearKey(t)}`, byDamage = !!t.ready.damage, now = openFights[key];
   const again = () => { if (stageView) drawBest(); };
   // Only a button, never a question that pops up.
-  if (!now) return el('button', { type: 'button', className: 'fightOpen', textContent: toldFights[key] ? 'Show my report again' : 'Report how it went', onclick: () => { openFights[key] = { ...toldFights[key] }; if (toldFights[key]) make(); else again(); } });
+  if (!now) return el('button', { type: 'button', className: 'fightOpen', textContent: toldFights[key] ? 'Show report' : 'Report result', onclick: () => { openFights[key] = { ...toldFights[key] }; if (toldFights[key]) make(); else again(); } });
   async function make() {
     const f = openFights[key];
     f.error = '';
@@ -959,20 +959,20 @@ function fightBox(t) {
   const number = (label, name, hint) => el('label', {}, label, el('input', { type: 'number', inputMode: 'decimal', min: 0, step: 'any', placeholder: hint, value: now[name] ?? '', oninput: e => { now[name] = e.target.valueAsNumber || null; } }));
   const cancel = el('button', { type: 'button', textContent: 'Cancel', onclick: () => { delete openFights[key]; again(); } });
   if (!byDamage && now.won == null) return el('div', { className: 'info fight' }, el('b', { textContent: 'Did this team win?' }),
-    el('p', { textContent: 'Every result helps to make the estimates better for everybody.' }),
+    el('p', { textContent: 'Results are used to improve the estimates.' }),
     el('div', { className: 'teamBar' }, ...[['It won', true], ['It lost', false]].map(([text, won]) => el('button', { type: 'button', textContent: text, onclick: () => { now.won = won; again(); } })), cancel));
-  if (!now.text) return el('div', { className: 'info fight' }, el('b', { textContent: byDamage ? 'How much damage did it do?' : now.won ? 'Good fight! A little more, if you know it' : 'Sorry to hear that. A little more, if you know it' }),
+  if (!now.text) return el('div', { className: 'info fight' }, el('b', { textContent: byDamage ? 'How much damage did it do?' : now.won ? 'Won: battle details' : 'Lost: battle details' }),
     el('div', { className: 'fightNumbers' }, number(byDamage ? 'Damage, in millions' : 'Damage, in millions (optional)', 'damage', '12.5'), number('Turns (optional)', 'turns', '130')),
     now.error && el('p', { className: 'flag', textContent: now.error }),
-    el('div', { className: 'teamBar' }, el('button', { type: 'button', className: 'main', textContent: 'Make the report', onclick: make }), cancel));
+    el('div', { className: 'teamBar' }, el('button', { type: 'button', className: 'main', textContent: 'Create report', onclick: make }), cancel));
   const done = () => { toldFights[key] = { won: now.won, turns: now.turns, damage: now.damage }; const all = Object.keys(toldFights); while (all.length > 60) delete toldFights[all.shift()]; save('toldFights', toldFights); };
   // A web address can only be so long. What the log says can wait then.
   const title = `Fight: ${t.name}, ${byDamage ? `${now.damage} million` : now.won ? 'won' : 'lost'}`, page = x => `https://github.com/mightymoji/raid-remote/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(`\`\`\`\n${x}\n\`\`\``)}`;
   const link = page(now.text).length < 7500 ? page(now.text) : page(now.text.split('\n\nLast problems')[0]).length < 7500 ? page(now.text.split('\n\nLast problems')[0]) : `https://github.com/mightymoji/raid-remote/issues/new?title=${encodeURIComponent(title)}`;
-  return el('div', { className: 'info fight' }, el('b', { textContent: 'Your report is ready' }),
-    el('p', { textContent: "Nothing was sent yet. Post it on GitHub and the developer will see it. It needs a free GitHub account, and everybody can read it there. You can also copy it and share it another way." }),
+  return el('div', { className: 'info fight' }, el('b', { textContent: 'Report ready' }),
+    el('p', { textContent: "Nothing is sent automatically. Posting on GitHub needs a free account, and the report will be public there." }),
     el('div', { className: 'teamBar' }, el('a', { className: 'button main', href: link, target: '_blank', rel: 'noopener noreferrer', textContent: 'Post on GitHub', onclick: done }),
-      el('button', { type: 'button', textContent: 'Copy the report', onclick: e => { done(); copyText(e.currentTarget, now.text, 'Copy the report'); } }),
+      el('button', { type: 'button', textContent: 'Copy report', onclick: e => { done(); copyText(e.currentTarget, now.text, 'Copy report'); } }),
       navigator.share && el('button', { type: 'button', textContent: 'Share', onclick: () => { done(); navigator.share({ title, text: now.text }).catch(() => {}); } }),
       el('button', { type: 'button', textContent: 'Close', onclick: () => { delete openFights[key]; again(); } })),
     el('details', {}, el('summary', { textContent: "What's in it" }), el('p', { className: 'fine', textContent: `This team's champions with their stats, sets, skills and masteries, what the app expected${noPc ? '' : ', and the last problems from the log'}. Not your name, your account or your other champions.` }), el('pre', { textContent: now.text })));
@@ -1405,7 +1405,7 @@ const setButton = (ids, swaps, arena = false) => noPc ? pcButton('Set team in Ra
 function drawSet(text = '') {
   const { state, swaps, arena } = setting, names = swaps.map(byId).filter(Boolean).map(c => c.name).join(', ');
   $('setBody').replaceChildren(...(state === 'ask' ? [`${arena ? 'Choose an opponent in the classic Arena in Raid on the PC' : 'Open a stage in Raid on the PC'}, so you see your team and the Start button. Your PC then fills in this team, leader first. It never starts the battle.`,
-    "Ban risk: this runs our own code inside the game, which Plarium hasn't approved. A game update can also make it fail or crash Raid. Only use it on an account you can afford to lose."]
+    "Ban risk: this runs its own code inside the game, which Plarium hasn't approved. A game update can also make it fail or crash Raid. Only use it on an account you can afford to lose."]
     : state === 'busy' ? ['Setting your team...'] : [text, ...state === 'done' && names ? [`Not in their suggested gear yet: ${names}. Tap a champion here to send it.`] : []]).map(textContent => el('p', { textContent })));
   $('setNo').textContent = state === 'ask' ? 'Cancel' : 'Close';
   $('setYes').textContent = state === 'ask' ? 'Turn on and set' : 'Try again';
@@ -1472,7 +1472,7 @@ for (const d of document.querySelectorAll('dialog')) d.addEventListener('click',
 const steps = { Health: v => v * 0.1, Attack: v => v * 0.1, Defense: v => v * 0.1, Speed: () => 10, CritRate: () => 10, CritDamage: () => 20, Resistance: () => 20, Accuracy: () => 20 };
 const raisable = b => b && !b.goal.startsWith('Solo ') && !(status.syncedAt && new Date(b.gearFrom) < new Date(status.syncedAt));
 /** Under a suggested build's stats. */
-const raiseHint = (c, place, build, done) => el('div', { className: 'raiseHint' }, el('button', { type: 'button', className: 'wide', textContent: 'Choose the stats I want', onclick: () => openTrial(c, place, build, null, done) }),
+const raiseHint = (c, place, build, done) => el('div', { className: 'raiseHint' }, el('button', { type: 'button', className: 'wide', textContent: 'Choose stats', onclick: () => openTrial(c, place, build, null, done) }),
   el('p', { className: 'soft', textContent: 'Or tap + to raise one stat a bit. Tap a stat\'s name to lock it, so a change won\'t lower it. Nothing changes until you keep it.' }));
 /** Locked stats: asking for more of another stat may not cost these. They belong to one suggestion, and are forgotten when the app closes. */
 const locks = new Map();
@@ -1535,7 +1535,7 @@ async function findWanted() {
   try {
     const { build, met, certain, limits: most, ceilings } = await ask('raiseStat', { champion: job.c.id, place: job.place, raised: job.wanted, anyone: job.anyone, locked: job.locked });
     const missed = Object.entries(job.wanted).filter(([s, v]) => build.stats[s] < v), alone = Object.entries(most ?? {});
-    Object.assign(job, { shown: build, raised: { ...build.raised }, choosing: false, met, certain, outlook: met ? null : outlook(job.c.name, job.wanted, ceilings, job.anyone), note: met ? slipped(job.locked, build) : (alone.length ? `The most your gear can give is ${alone.map(([s, v]) => short(s, v)).join(' and ')}, even without the other stats.` : 'Your gear can reach each of these alone, but I found no way to get them all together.')
+    Object.assign(job, { shown: build, raised: { ...build.raised }, choosing: false, met, certain, outlook: met ? null : outlook(job.c.name, job.wanted, ceilings, job.anyone), note: met ? slipped(job.locked, build) : (alone.length ? `The most your gear can give is ${alone.map(([s, v]) => short(s, v)).join(' and ')}, even without the other stats.` : 'Your gear can reach each of these alone, but no combination has all of them.')
       + (missed.length ? ` This is the closest: ${missed.map(([s, v]) => `${short(s, Math.round(build.stats[s]))} instead of ${showStat(s, v)}`).join(', ')}.` : ' This is the closest.') + ` ${slipped(job.locked, build)}`.trimEnd() });
   } catch (e) { job.error = e.message; }
   job.busy = false;
@@ -1575,7 +1575,7 @@ function drawTrial() {
   }
   $('tryBody').replaceChildren(...[
     el('p', { className: 'soft', textContent: `${c.name}, compared with the suggested build.` }),
-    !busy && trial.met !== undefined && el('p', { className: `verdict ${trial.met ? 'Likely' : 'NotYet'}`, textContent: trial.met ? 'Possible! This gear reaches everything you asked for.' : trial.outlook.never ? 'Impossible combo.' : trial.certain ? 'Not possible with your gear yet.' : 'No combo found. I checked the most promising gear, not every mix.' }),
+    !busy && trial.met !== undefined && el('p', { className: `verdict ${trial.met ? 'Likely' : 'NotYet'}`, textContent: trial.met ? 'Possible! This gear reaches everything you asked for.' : trial.outlook.never ? 'Impossible combo.' : trial.certain ? 'Not possible with your gear yet.' : 'No combination found. Only the most promising gear was checked.' }),
     !busy && trial.met === false && el('p', { className: 'info', textContent: trial.outlook.text }),
     trial.must,
     busy && testedBox(),
