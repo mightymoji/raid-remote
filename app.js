@@ -845,6 +845,11 @@ function pvpResult(t) {
   const rows = t.members.map(m => [m, byId(m.championId)]).filter(([, c]) => c), leader = t.leaders[0], place = { pvpDefense: t.defense }, nameOf = id => byId(id)?.name ?? '?';
   const asked = JSON.stringify([t.wish.enemyResistance, t.defense && t.wish.enemyAccuracy, [...t.wish.champions].sort()]) !== JSON.stringify([pvpWish.enemyResistance, t.defense && pvpWish.enemyAccuracy, pvpWish.champions.filter(byId).sort()]);
   const last = t.turns.at(-1);
+  // Raid's gear screen leaves the aura out, so its share stands apart.
+  const speedOf = x => {
+    const own = Math.round(t.members.find(m => m.championId === x.championId)?.build.stats.Speed ?? x.speed), aura = Math.round(x.speed) - own;
+    return `${count(x.speed)} speed${aura > 0 ? ` (${count(own)} + ${count(aura)} aura)` : ''}`;
+  };
   return [
     stale(t.gearFrom) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
     asked && el('p', { className: 'flag', textContent: 'You changed what you want. Find again to use it.' }),
@@ -858,10 +863,10 @@ function pvpResult(t) {
     !t.defense && setButton(rows.map(([, c]) => c.id).sort((a, b) => (b === leader?.championId) - (a === leader?.championId)), rows.filter(([m]) => !m.build.gear.every(g => g.alreadyOn)).map(([, c]) => c.id), true),
     el('div', { className: 'columns' },
       el('div', { className: 'info' }, ...[el('b', { textContent: 'Who acts when' }),
-        el('ol', { className: 'turns' }, ...t.turns.map(x => el('li', {}, el('span', { textContent: nameOf(x.championId) }), el('span', { textContent: `${count(x.speed)} speed` })))),
+        el('ol', { className: 'turns' }, ...t.turns.map(x => el('li', {}, el('span', { textContent: nameOf(x.championId) }), el('span', { textContent: speedOf(x) })))),
         !t.inOrder && el('p', { className: 'flag', textContent: "That isn't the best order: buffs and debuffs should come before the damage. Your gear doesn't allow it yet. Raise the speed of whoever is too late, or lower the speed of whoever is too early." }),
         last && el('p', { textContent: last.outruns === t.turns[0].outruns ? `Your whole team acts before enemies slower than ${count(last.outruns)} speed.` : `Your first champion acts before enemies slower than ${count(t.turns[0].outruns)} speed, and your whole team before those slower than ${count(last.outruns)}.` }),
-        el('p', { className: 'fine', textContent: "Counts the leader's aura, Turn Meter fills and speed buffs of your own team. Enemies that fill their own Turn Meter can still cut in." })].filter(Boolean)),
+        el('p', { className: 'fine', textContent: "Raid's gear screen shows speed without the leader's aura. The order also counts Turn Meter fills and speed buffs of your own team. Enemies that fill their own Turn Meter can still cut in." })].filter(Boolean)),
       el('div', { className: 'info targets' }, el('b', { textContent: 'Jobs and stats' }), el('ul', {}, ...rows.map(([m, c]) => el('li', {}, el('span', {}, el('b', { textContent: c.name }), el('br'), el('small', { textContent: `${pvpJobs[m.role][1]}${m.brings.length ? `. Brings ${m.brings.join(', ')}` : ''}.` })), el('span', { className: 'goals' }, ...pvpStats(t, m))))))),
     el('p', { className: 'leadText' }, ...leader ? [el('b', { textContent: `Leader: ${nameOf(leader.championId)}` }), el('br'), `Aura: ${leader.aura}`] : ['Nobody on this team has an aura that works in the Arena, so anyone can lead.']),
     whyBox(t, { defense: t.defense }),
