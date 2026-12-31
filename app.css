@@ -602,3 +602,9 @@ progress::-moz-progress-bar { border-radius: 99px; background: var(--gold); }
 dialog .charm > details, .charm > details { margin-top: 2px; padding: 0; background: none; box-shadow: none; }
 .charm summary { padding: 4px 0; font-size: 13px; font-weight: 400; color: var(--soft); }
 .charms > h3 { margin: 18px 0 8px; }
+/* Mercy is in the side menu on wide screens and next to Sync on phones, where the menu is full. */
+@media (max-width: 959px) { #nav .wideOnly { display: none; } }
+@media (min-width: 960px) { #toMercy { display: none; } }
+#list .top .row { gap: 8px; }
+#accountBox { margin-bottom: 14px; }
+#accountBox label { margin: 0; }

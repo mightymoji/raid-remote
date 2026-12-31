@@ -123,7 +123,10 @@ addEventListener('online', () => connect());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { quiet = Math.max(quiet, 2); connect(); } });
 
 async function load() {
+  const before = status?.key;
   status = await ask('status');
+  // Another account: everything on this page belongs to the old one.
+  if (before && status.key && before !== status.key) { location.hash = '#/'; location.reload(); return; }
   goals = await ask('goals');
   champions = status.champions ? await ask('champions') : [];
   champions.sort((a, b) => b.rank - a.rank || b.level - a.level || a.name.localeCompare(b.name));
@@ -140,6 +143,7 @@ async function load() {
 function fail(e) {
   if (!$('gear').hidden) { $('gearError').textContent = e.message; return; }
   if (!$('events').hidden) { $('eventsError').textContent = e.message; return; }
+  if (!$('mercy').hidden) { $('mercyError').textContent = e.message; return; }
   if (!$('pvp').hidden) { $('pvpError').textContent = e.message; return; }
   if (!$('stages').hidden) { $('stageError').textContent = e.message; return; }
   $('empty').textContent = e.message;
@@ -150,9 +154,9 @@ function fail(e) {
 // ---- Pages
 
 const show = id => { 
-  for (const p of ['pair', 'bring', 'list', 'champion', 'stages', 'teams', 'team', 'gear', 'pvp', 'events']) $(p).hidden = p !== id;
+  for (const p of ['pair', 'bring', 'list', 'champion', 'stages', 'teams', 'team', 'gear', 'pvp', 'events', 'mercy']) $(p).hidden = p !== id;
   $('nav').hidden = id === 'pair' || id === 'bring';
-  const at = { list: 0, champion: 0, stages: 1, pvp: 2, teams: 3, team: 3, gear: 4, events: 5 }[id];
+  const at = { list: 0, champion: 0, stages: 1, pvp: 2, teams: 3, team: 3, gear: 4, events: 5, mercy: 6 }[id];
   [...$('nav').children].forEach((a, i) => { if (i === at) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 };
 
@@ -168,6 +172,7 @@ function route() {
   else if (location.hash === '#/pvp') { show('pvp'); drawPvp(); scrollTo(0, 0); }
   else if (location.hash === '#/gear') { show('gear'); openCleanup(); scrollTo(0, 0); }
   else if (location.hash === '#/events') { show('events'); openEvents(); scrollTo(0, 0); }
+  else if (location.hash === '#/mercy') { show('mercy'); openMercy(); scrollTo(0, 0); }
   else if (team) { show('team'); openTeam(team); scrollTo(0, 0); }
   else if (/^#\/teams?/.test(location.hash)) { show('teams'); drawTeams(); scrollTo(0, 0); }
   else { const back = $('list').hidden; show('list'); drawList(); if (back) scrollTo(0, scroll); }
@@ -226,7 +231,20 @@ $('pairForm').onsubmit = async e => {
 
 // ---- Champion list
 
+/** Only there with more than one account. Each has its own champions, teams, builds, mercy counters and choices. */
+function drawAccounts() {
+  const list = status.accounts ?? [], box = $('account');
+  $('accountBox').hidden = list.length < 2;
+  box.replaceChildren(...list.map(a => option(a.key, `${a.name || 'Account'} (${count(a.champions)} champions)`, a.key === status.key)));
+  box.disabled = syncing;
+}
+$('account').onchange = async e => {
+  e.target.disabled = true;
+  $('accountError').textContent = '';
+  try { await ask('useAccount', { key: e.target.value }); await load(); } catch (x) { $('accountError').textContent = x.message; drawAccounts(); }
+};
 function drawList() {
+  drawAccounts();
   $('synced').textContent = status.syncedAt ? `Synced ${when(status.syncedAt)}${noPc ? '. Sync needs your PC' : status.syncTook ? `, took ${Math.max(1, Math.round(status.syncTook))} s` : ''}` : 'Not synced yet';
   $('ranks').replaceChildren(...[[0, 'All'], [6, '6 stars'], [5, '5 stars'], [4, '4 stars']].map(([n, text]) => {
     const b = el('button', { type: 'button', textContent: text, onclick: () => { stars = n; save('stars', n); drawList(); } });
@@ -1971,7 +1989,7 @@ function drawEvents() {
     ...limited.map(f => fusionBox(f, page)),
     !limited.length && el('p', { className: 'soft', textContent: 'No limited-time fusion was in Raid at your last sync. Sync again when a new one starts.' }),
     ...page.fragments.map(fragmentBox),
-    ...mercyBox(page),
+    el('p', { className: 'soft' }, 'Mercy counters for your shards are on their own page. ', el('a', { href: '#/mercy', textContent: 'Open Mercy' })),
     fold('foldAlways', `Always available (${always.length})`, always.map(f => fusionBox(f, page))),
     now.length > 0 && el('h2', { textContent: 'On now' }), now.length > 0 && el('div', { className: 'eventGrid' }, ...now.map(v => eventBox(v, page))),
     next.length > 0 && el('h2', { textContent: 'Coming up' }), next.length > 0 && el('div', { className: 'eventGrid' }, ...next.map(v => eventBox(v, page))),
@@ -2045,14 +2063,21 @@ function timelineBox(page) {
 let timelineAt = null; // where the player left it
 
 /** How many shards since the last one of a rarity. Raid doesn't show it, so the app counts from sync to sync. */
+async function openMercy() {
+  $('mercyError').textContent = '';
+  if (events) drawMercy();
+  try { events = await ask('events'); } catch (e) { $('mercyError').textContent = e.message; if (!events) $('mercyPage').replaceChildren(syncButton(true)); return; }
+  drawMercy();
+}
+function drawMercy() { $('mercyPage').replaceChildren(...mercyBox(events.page)); }
 function mercyBox(page) {
-  if (!page.mercy) return [el('h2', { textContent: 'Mercy' }), el('div', { className: 'info' }, el('p', { textContent: 'Sync once and the app starts counting your mercy for every kind of shard.' }), syncButton())];
+  if (!page?.mercy) return [el('div', { className: 'info' }, el('p', { textContent: 'Sync once and the app starts counting your mercy for every kind of shard.' }), syncButton())];
   const line = (s, m) => {
     const name = rarities.at(-m.rarity), left = m.after - m.since, li = el('li', {});
     const edit = () => {
       const box = el('input', { type: 'number', min: 0, max: s.opened, inputMode: 'numeric', value: m.since });
       box.setAttribute('aria-label', `Shards since your last ${name}`);
-      const keep = async e => { e.preventDefault(); try { events = await ask('setMercy', { shard: s.type, rarity: m.rarity, since: Number(box.value) }); $('eventsError').textContent = ''; drawEvents(); } catch (x) { li.append(el('p', { className: 'error', textContent: x.message })); } };
+      const keep = async e => { e.preventDefault(); try { events = await ask('setMercy', { shard: s.type, rarity: m.rarity, since: Number(box.value) }); $('mercyError').textContent = ''; drawMercy(); } catch (x) { li.append(el('p', { className: 'error', textContent: x.message })); } };
       li.replaceChildren(el('form', { onsubmit: keep }, el('label', {}, `Shards since your last ${name}`, box), el('button', { className: 'main', textContent: 'Save' })));
       box.focus(); box.select();
     };
@@ -2060,7 +2085,7 @@ function mercyBox(page) {
       Object.assign(el('button', { type: 'button', className: 'mercyCount', textContent: `${m.exact ? '' : 'at least '}${count(m.since)}`, onclick: edit }), { ariaLabel: `${name}: ${m.exact ? '' : 'at least '}${m.since}. Change it` }));
     return li;
   };
-  return [el('h2', { textContent: 'Mercy' }), el('p', { className: 'soft', textContent: '"At least" turns into the real number once the app sees your next one. Know yours already? Tap the number.' }),
+  return [el('p', { className: 'soft', textContent: 'How many shards you have opened since your last champion of each rarity, counted from sync to sync.' }), el('p', { className: 'soft', textContent: '"At least" turns into the real number once the app sees your next one. Know yours already? Tap the number.' }),
     el('div', { className: 'eventGrid' }, ...page.mercy.map(s => el('div', { className: 'info' }, el('b', { textContent: s.name }), el('p', { className: 'soft', textContent: `You have ${count(s.have)}. Opened ${count(s.opened)} in all.` }), el('ul', { className: 'rules mercy' }, ...s.lines.map(m => line(s, m))))))];
 }
 function fragmentBox(f) {
@@ -2149,7 +2174,7 @@ function oddsBox(v, left) {
     o.fusions.length > 0 && el('h3', { textContent: 'Fusions that give points' }),
     o.fusions.length > 0 && el('ul', { className: 'rules' }, ...o.fusions.map(f => el('li', {}, el('span', {}, f.name, el('small', { textContent: f.ready ? 'You can fuse it now. Already counted.' : `${Math.round(f.progress * 100)}% done, ${silver(f.silver)} silver to go` })), el('b', { textContent: `+${count(f.points)}` })))),
     el('details', {}, el('summary', { textContent: 'Chance for every reward' }), el('ul', { className: 'rules' }, ...e.goals.map((g, i) => el('li', {}, el('span', {}, `${count(g.points)} points`, el('small', { textContent: rewardsText(g) })), el('b', { className: `verdict ${chanceClass(o.chances[i])}`, textContent: chance(o.chances[i]) }))))),
-    el('p', { className: 'fine', textContent: "From Raid's own summoning chances and your mercy counters on this page. Where a counter says at least, your real chance is the same or better. 2x events aren't counted." })].filter(Boolean));
+    el('p', { className: 'fine', textContent: "From Raid's own summoning chances and your mercy counters on the Mercy page. Where a counter says at least, your real chance is the same or better. 2x events aren't counted." })].filter(Boolean));
   return box;
 }
 /** What gives points, in words. Tasks that give the same are one line. */
