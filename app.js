@@ -1532,6 +1532,14 @@ function gaugeBox(ids, builds, first = '') {
   return box;
 }
 
+/** A heading with a small "i" button that shows and hides the details under what always shows, so they don't fill the screen. */
+function withMore(head, lines, ...shown) {
+  if (!lines?.length) return [head, ...shown];
+  const box = el('div', { className: 'moreText', hidden: true }, ...lines.map(t => el('p', { textContent: t })));
+  const button = el('button', { type: 'button', className: 'moreButton', ariaLabel: 'More details', ariaExpanded: 'false', textContent: 'i', onclick: () => { box.hidden = !box.hidden; button.ariaExpanded = String(!box.hidden); } });
+  return [el('div', { className: 'moreHead' }, head, button), ...shown, box];
+}
+
 /** Substats to look for on a piece, filled in once they're known. */
 function substats(g) {
   const box = el('div', { className: 'subs' });
@@ -2007,7 +2015,7 @@ function openSpare(x, error = '') {
   $('spareSheet').replaceChildren(...[
     el('div', { className: 'spareTop' }, el('span', { className: 'soft', textContent: `${i + 1} of ${list.length}` }), el('button', { type: 'button', textContent: 'Close', onclick: () => $('spareDialog').close() })),
     item(x.gear), substats(x.gear),
-    el('h3', { textContent: selling ? 'Why sell it' : 'Why roll it' }), el('p', { textContent: x.why }),
+    ...withMore(el('h3', { textContent: selling ? 'Why sell it' : 'Why roll it' }), x.more, el('p', { textContent: x.why })),
     selling && x.silver != null && el('p', { className: 'soft', textContent: `Sells for ${count(x.silver)} silver. Selling can't be undone.` }),
     noPc ? pcButton('Open in Raid') : el('button', { type: 'button', className: 'wide main', textContent: 'Open in Raid', onclick: () => openInRaid(x) }),
     selling && el('button', { type: 'button', className: 'wide', textContent: 'Keep this piece', onclick: async e => {

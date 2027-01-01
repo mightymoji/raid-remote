@@ -272,6 +272,14 @@ dialog .must { max-width: none; margin: 14px 0; }
 #spareDialog h3 { margin: 18px 0 4px; }
 #spareDialog p { margin: 0 0 12px; }
 #spareDialog .wide { width: 100%; margin: 10px 0 0; }
+.moreHead { display: flex; align-items: center; gap: 2px; margin: 12px 0 0; }
+#spareDialog .moreHead h3 { margin: 0; }
+.moreButton { position: relative; width: 44px; min-height: 44px; padding: 0; background: none; box-shadow: none; color: var(--soft); font: italic 600 14px/1 Georgia, serif; }
+.moreButton::before { content: ""; position: absolute; inset: 11px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; }
+.moreButton[aria-expanded=true] { color: var(--gold); }
+.moreText { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--r1); background: rgb(0 0 0 / .22); color: var(--soft); font-size: 13px; }
+#spareDialog .moreText p { margin: 0 0 8px; }
+#spareDialog .moreText p:last-child { margin: 0; }
 #spareDialog .needsPc p { margin: 6px 0 0; font-size: 13px; }
 .spareSteps { display: grid; grid-template-columns: 1fr 1fr; }
 .farmGear { display: grid; gap: 2px 28px; margin: 6px 0 16px; }
