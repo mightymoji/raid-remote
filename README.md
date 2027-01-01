@@ -11,11 +11,12 @@ No ads, no paid version, no sign-up.
 
 - **Gear optimizer:** builds from your own artifacts and accessories, with your minimum stats and must-have sets
 - **Team builder:** teams for dungeons, Demon Lord (Clan Boss), Hydra, Chimera, Doom Tower, Faction Wars and classic Arena
+- **Turn Attack:** the stage and team with the most points for your energy, also for events that only allow certain champions
 - **Reasons in plain words:** why each champion was picked, and who came closest
 - **Fight estimates:** plays out the fight with the bosses' skills and passives, and shows how far a team is likely to get
 - **Fusion and event planner:** the champions, silver and energy a fusion still needs from your account, and your chance of reaching summon event rewards
 - **Mercy tracker:** counters for every kind of shard, updated with each sync
-- **Gear cleanup:** which pieces to keep, roll further or probably sell
+- **Gear cleanup:** which pieces to keep, roll further or probably sell, for how far your account is
 - **Blessing and relic advice** for each champion, with reasons
 - **Several accounts:** each one keeps its own teams, builds and choices
 

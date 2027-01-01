@@ -608,3 +608,10 @@ dialog .charm > details, .charm > details { margin-top: 2px; padding: 0; backgro
 #list .top .row { gap: 8px; }
 #accountBox { margin-bottom: 14px; }
 #accountBox label { margin: 0; }
+
+/* Turn Attack: an event to take the rules from */
+.turnEvent { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; width: 100%; margin: 0 0 8px; text-align: left; }
+.turnEvent span { color: var(--soft); font-size: 13px; }
+.turnBox li.here > span:first-child b { color: var(--gold); }
+#turnPick .picks { margin: 14px 0; }
+#turnPick .picks label:nth-child(-n+2) { grid-column: 1 / -1; }
