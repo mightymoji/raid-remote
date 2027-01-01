@@ -525,9 +525,9 @@ function showStage() {
   drawBest();
   $('farmers').hidden = !alone;
   $('stageInfo').replaceChildren(el('div', { className: 'info' },
-    el('b', { textContent: `${info.enemy}, ${info.affinity}` }),
+    ...withMore(el('b', { textContent: `${info.enemy}, ${info.affinity}` }), [alone && "Results here are estimates: a few rare passives of champions aren't counted.", farm && 'The fewest turns come first. The champions you take along to level up are not counted.']),
     el('div', { className: 'facts' }, ...['Health', 'Attack', 'Defense', 'Speed', 'Resistance'].map(s => el('span', {}, el('small', { textContent: `${statNames[s]} ` }), count(info.stats[s])))),
-    el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.${alone ? " These are estimates: a few rare passives of champions aren't counted." : ''}${farm ? ' Fewest turns first. The champions you take along to level up are not counted.' : ''}` })));
+    el('p', { className: 'fine', textContent: `For debuffs to land, aim for about ${count(info.stats.Resistance)} ACC.` })));
   const rows = (list ?? []).map(x => ({ c: champions.find(c => c.id === x.champion), now: x.now, best: best.get(x.champion) })).filter(x => x.c)
     .sort((a, b) => better(a.best ?? a.now, b.best ?? b.now) || b.c.damage - a.c.damage).slice(0, 40);
   $('farmers').replaceChildren(...rows.map(x => el('li', {}, tint(el('button', { type: 'button', className: 'person', onclick: () => { tab = farm ? '#farm' : '#stage'; if (!farm) stageKind = 'solo'; keepTab = true; openPage(`#/champion/${x.c.id}`); } },
@@ -595,7 +595,7 @@ function farmText(p, c) {
 function drawProven() {
   const { list, error } = proven, plan = f => farmPlans.get(farmKey(f)), next = list?.find(f => !plan(f)), rank = f => plan(f) ? Object.keys(farmStates).indexOf(plan(f).state) : 9;
   $('proven').replaceChildren(...[
-    el('p', { className: 'soft', textContent: 'Champions you own that a public guide names for farming a stage alone, and whether your gear is enough.' }),
+    ...withMore(el('p', { className: 'soft', textContent: 'Your champions that public guides name for farming a stage alone.' }), ["Stat targets are the guides' own minimums. Sets from a guide are only used when your gear is better off with them.", "Whether it's strong enough is this app's estimate: a few rare passives of champions aren't counted. Try it once before you rely on it."]),
     el('div', { className: 'farmGear' }, farmSwitch('worn', 'Use gear other champions are wearing', false), el('p', { className: 'fine', textContent: keptText() })),
     quickNote(),
     error && el('p', { className: 'error', textContent: error }),
@@ -611,12 +611,12 @@ function drawProven() {
         Object.keys(f.targets).length > 0 && el('div', { className: 'stats farmStats' }, el('div', {}, ...['Guide asks', 'Now', 'With build'].flatMap((t, i) => i ? [el('small', { textContent: t })] : [el('span'), el('small', { textContent: t })])),
           ...Object.entries(f.targets).map(([s, need]) => { const t = p?.targets.find(x => x.stat === s), cell = v => el('span', { className: v == null ? '' : v >= need ? 'up' : 'down', textContent: v == null ? '\u2013' : count(v) });
             return el('div', {}, el('b', { textContent: statNames[s] }), el('span', { textContent: count(need) }), cell(t?.now), cell(t?.best)); })),
-        f.sets.length > 0 && el('p', { className: 'fine', textContent: `Sets the guide suggests: ${f.sets.join(', ')}. The build uses them only when your gear is better off with them.` }),
+        f.sets.length > 0 && el('p', { className: 'fine', textContent: `Sets the guide suggests: ${f.sets.join(', ')}.` }),
         f.note && el('p', { className: 'fine', textContent: f.note }),
         el('div', { className: 'farmFoot' }, el('a', { href: f.link, target: '_blank', rel: 'noopener noreferrer', textContent: `Guide: ${f.source}` }), p && el('button', { type: 'button', textContent: 'Show the build', onclick: () => openBuild([p.build], c.id, `Alone in ${f.name}`, {}) })),
       ].filter(Boolean)), c));
     })),
-    list?.length > 0 && el('p', { className: 'fine', textContent: "Stat targets are the guides' own minimums. Whether it's strong enough is this app's estimate: a few rare passives of champions aren't counted. Try it once before you rely on it." }),
+
   ].filter(Boolean));
 }
 
@@ -659,7 +659,7 @@ function drawCrypts() {
   const list = crypts(), can = list.filter(x => x.own), run = cryptRun, teamOf = x => dungeonTeams.find(t => t.stage === x.stage.id), missing = can.filter(x => !teamOf(x));
   const find = el('button', { type: 'button', className: missing.length ? 'main' : '', disabled: !!bestBusy || !can.length, textContent: run ? `Finding teams... ${run.all - run.left.length} of ${run.all}` : missing.length === can.length ? 'Find best teams' : missing.length ? `Find the other ${missing.length}` : 'Find all again', onclick: () => findCrypts(missing.length ? missing : can) });
   $('crypts').replaceChildren(...[
-    el('p', { className: 'soft', textContent: 'Your best team for every faction, with the gear for each champion. Teams may share gear, because you play one crypt at a time.' }),
+    ...withMore(el('p', { className: 'soft', textContent: 'Your best team for every faction. Tap a team for its gear.' }), ['Teams may share gear, because you play one crypt at a time.', 'A team also shows who should lead and what to upgrade first.', "Whether it's strong enough is an estimate, and Faction Wars hasn't been compared with enough real fights yet."]),
     select('Stage to find teams for', Object.entries(cryptGoals).map(([v, text]) => option(v, text, v === cryptGoal)), v => { cryptGoal = v; save('cryptGoal', v); drawCrypts(); }),
     quickNote(),
     el('div', { className: 'cryptBar' }, find, run && el('button', { type: 'button', disabled: run.stop, textContent: run.stop ? 'Stopping after this one...' : 'Stop', onclick: () => { run.stop = true; drawCrypts(); } })),
@@ -676,7 +676,7 @@ function drawCrypts() {
       again.setAttribute('aria-label', `${t ? 'Find again' : 'Find a team'} for ${x.p.place}`);
       return el('li', {}, open, el('div', { className: 'savedTools' }, again));
     })),
-    el('p', { className: 'fine', textContent: "Tap a team for its gear, who should lead, and what to upgrade first. Whether it's strong enough is an estimate, and Faction Wars hasn't been compared with real fights yet." }),
+
   ].filter(Boolean));
 }
 
@@ -709,7 +709,7 @@ async function drawTurns() {
   if (turnWish.stage > 0 && !place.stages.some(s => s.id === turnWish.stage)) turnWish.stage = 0;
   const side = (value, text) => option(value, text, turnWish.side === value), group = (label, list) => { const g = el('optgroup', { label }, ...list); return g; };
   $('turnPick').replaceChildren(...[
-    el('p', { className: 'soft', textContent: 'Turn Attacks give points for winning a dungeon stage in few turns. Pick an event, or set the dungeon and the rules yourself.' }),
+    ...withMore(el('p', { className: 'soft', textContent: 'Points for winning a dungeon stage in few turns.' }), ['Pick an event, or set the dungeon and the rules yourself.', 'Best value looks for the most points for your energy among battles of about 10 turns or fewer. That can be a higher stage.']),
     ...events.map(e => { const on = turnWish.event === e.id, b = el('button', { type: 'button', className: 'turnEvent', onclick: () => setTurns(wishFrom(e)) }, el('b', { textContent: e.title }), el('span', { textContent: [!e.known ? 'Sync to see who may take part' : e.text || 'All champions', running(e) ? `ends in ${until(e.end)}` : `starts ${when(e.start)}`].join(' \u00b7 ') })); b.setAttribute('aria-pressed', on); return b; }),
     !events.length && el('p', { className: 'fine', textContent: 'Raid had no Turn Attack announced at your last sync. The points below are the usual ones.' }),
     el('div', { className: 'picks two' },
@@ -724,11 +724,11 @@ function turnBox(t) {
   const r = t.turns, each = x => x.turns ? x.points / x.energy : 0, here = { stage: t.stage, name: turnName(t.stage), now: t.ready?.now ?? 'Maybe', turns: r.turns, points: r.points, energy: r.energy };
   const hard = x => Math.floor(x.stage / 1000) % 10 === 2, rows = [here, ...r.others].sort((a, b) => hard(a) - hard(b) || a.stage - b.stage), sure = rows.filter(x => x.now === 'Likely' && x.turns), top = sure.length ? sure.reduce((a, b) => each(b) > each(a) ? b : a) : null;
   return el('div', { className: 'info gauge turnBox' }, ...[
-    el('b', { textContent: r.turns ? `About ${r.turns} turns, ${r.points} points` : 'No win expected here' }),
+    ...withMore(el('b', { textContent: r.turns ? `About ${r.turns} turns, ${r.points} points` : 'No win expected here' }), ['Every row is this same team.', `${r.fromEvent ? "The points are the event's own" : 'The points are those of earlier events'}: more for a higher stage, and a little less with every turn.`, "The turns are an estimate of the whole battle, the enemies' turns too. If Raid only counts yours, you get more points."]),
     el('p', { textContent: `A win here gives ${r.least} to ${r.most} points for ${r.energy} energy.${r.turns ? ` That makes ${each(here).toFixed(1)} points per energy.` : ''}` }),
     el('ul', {}, ...rows.map(x => el('li', { className: x === here ? 'here' : '' }, el('span', {}, el('b', { textContent: `Stage ${x.name}` }), x === top && el('small', { className: 'gain', textContent: ' Most per energy' })),
       el('span', {}, ...x.now === 'NotYet' || !x.turns ? [el('span', { className: 'verdict NotYet', textContent: 'Not yet' })] : [x.now === 'Maybe' && el('span', { className: 'verdict Maybe', textContent: 'Maybe ' }), `${x.turns} turns, ${x.points} points`, el('small', { textContent: `, ${each(x).toFixed(1)} per energy` })].filter(Boolean))))),
-    el('p', { className: 'fine', textContent: `Every row is this same team. ${r.fromEvent ? "The points are the event's own" : 'The points are those of earlier events'}: more for a higher stage, and a little less with every turn. The turns are an estimate of the whole battle, the enemies' turns too. Which turns Raid counts isn't confirmed yet: if it only counts yours, you get more points.` })].filter(Boolean));
+    el('p', { className: 'fine', textContent: "An estimate. Which turns Raid counts isn't confirmed yet." })].filter(Boolean));
 }
 const turnName = key => { const s = stagesOf().find(x => x.id === key % turnPart); return s ? `${s.level.difficulty && s.level.difficulty !== 'Normal' ? `${s.level.difficulty} ` : ''}${s.name}` : ''; };
 
@@ -842,7 +842,7 @@ function drawBest() {
   const others = [...dungeonTeams, ...favoriteTeams.filter(f => !dungeonTeams.some(x => x.stage === f.stage))].filter(x => x.stage !== id && kindOf(x.stage) === (turns ? 2 : kindOf(id))).toReversed().map(x => favoriteOf(x.stage) ?? x).sort((a, b) => !!favoriteOf(b.stage) - !!favoriteOf(a.stage));
   const starred = t && favoriteOf(id) && gearKey(favoriteOf(id)) === gearKey(t);
   $('bestTeam').replaceChildren(...[
-    ...!t && turns ? [el('p', { className: 'soft', textContent: turnWish?.stage > 0 ? 'Looks for the team that wins this stage safely in the fewest turns, with gear for it.' : turnWish?.stage ? 'Looks for the team and the stage with the most points for your energy, even when the battle takes long.' : 'Looks for the team and the stage with the most points for your energy among the battles that take about 10 turns or fewer. That can be a higher stage.' })] : !t ? [el('p', { className: 'soft', textContent: 'Starts from the team you have selected in Raid for this dungeon. It only suggests better gear, or other champions, when that looks clearly stronger. After a fight, use Report result under the team.' }), el('div', { className: 'teamBar' }, equippedButton({ stage: id }))] : [
+    ...!t && turns ? [el('p', { className: 'soft', textContent: turnWish?.stage > 0 ? 'Looks for the team that wins this stage safely in the fewest turns, with gear for it.' : turnWish?.stage ? 'Looks for the team and the stage with the most points for your energy, even when the battle takes long.' : 'Looks for the team and the stage with the best value in about 10 turns or fewer.' })] : !t ? [...withMore(el('p', { className: 'soft', textContent: 'Starts from the team you have selected in Raid for this dungeon.' }), ['Better gear or other champions are only suggested when that looks clearly stronger.', 'After a fight, use Report result under the team to compare it with the estimate.']), el('div', { className: 'teamBar' }, equippedButton({ stage: id }))] : [
       status.syncedAt && new Date(t.gearFrom) < new Date(status.syncedAt) && el('p', { className: 'flag', textContent: 'Made before your last sync. Find again to update it.' }),
       pickedFrom(t.tested),
       quickNote(),
@@ -865,13 +865,12 @@ function drawBest() {
           targetBox(t),
           !t.turns && gaugeBox(t.members.map(m => m.championId), t.members.map(m => m.build), t.place),
           t.leaders && el('p', { className: 'leadText' }, ...t.leaders.length ? [el('b', { textContent: `Leader: ${byId(t.leaders[0].championId)?.name ?? '?'}` }), el('br'), `Aura: ${t.leaders[0].aura}`] : ['Nobody on this team has an aura that works here, so anyone can lead.'])].filter(Boolean))),
-      t.members.some(m => m.source !== 'Worn') && el('p', { className: 'soft', textContent: 'Gold and blue mean different gear than they wear now. Save it as a preset in Raid, so you can switch back later: tap a champion for a name to use. Blue presets work for both dungeons.' }),
+      ...!t.members.some(m => m.source !== 'Worn') ? [] : withMore(el('p', { className: 'soft', textContent: 'Gold and blue: different gear than they wear now.' }), ['Save it as a preset in Raid, so you can switch back later. Tap a champion for a name to use.', 'Blue presets work for both dungeons.']),
       whyBox(t, { stage: id }),
-      el('h2', { textContent: 'What this team brings' }),
+      ...withMore(el('h2', { textContent: 'What this team brings' }), ['Chosen by skills, damage, toughness and level. It is a suggestion, not a promise that the team wins.']),
       el('ul', { className: 'covers' }, ...t.covers.map(c => el('li', {}, el('b', { textContent: c.effect }), ` ${names(c.champions)}`))),
-      t.missing.length > 0 && el('p', { className: 'flag', textContent: `Nobody brings ${t.missing.join(', ')}. Champions with that would help here.` }),
-      el('p', { className: 'fine', textContent: 'Chosen by skills, damage, toughness and level. It is a suggestion, not a promise that the team wins.' })],
-    ...others.length ? [el('h2', { textContent: turns ? 'Your other Turn Attack teams' : inCrypt(id) ? 'Your other Faction Wars teams' : 'Your other dungeon teams' }), el('p', { className: 'soft', textContent: 'Star the ones that worked. A search only replaces a favorite with a team that looks clearly stronger.' }),
+      t.missing.length > 0 && el('p', { className: 'flag', textContent: `Nobody brings ${t.missing.join(', ')}. Champions with that would help here.` })],
+    ...others.length ? [...withMore(el('h2', { textContent: turns ? 'Your other Turn Attack teams' : inCrypt(id) ? 'Your other Faction Wars teams' : 'Your other dungeon teams' }), ['Star the ones that worked. A search only replaces a favorite with a team that looks clearly stronger.']),
       el('ul', { className: 'people saved' }, ...others.map(x => el('li', {}, el('button', { type: 'button', className: 'person wideFaces', onclick: () => {
         if (isTurns(x.stage)) turnWish = { ...wishFrom({ place: Math.floor(x.stage % turnPart / 1e4), limit: limitIn(x.stage) }), stage: x.stage % turnPart, event: 0 }, save('turnWish', turnWish); else { stageAt = x.stage; save('stage', stageAt); }
         drawStages(); scrollTo(0, 0); } },
@@ -913,9 +912,9 @@ function drawPvp() {
   const levels = [0, 50, 100, 150, 200, 250, 300, 350, 400, 500], chosen = pvpWish.champions.map(byId).filter(Boolean);
   const level = (label, key) => select(label, levels.map(v => option(v, v ? count(v) : "Doesn't matter", pvpWish[key] === v)), v => wishPvp({ [key]: Number(v) }));
   $('pvpWish').replaceChildren(
-    el('p', { className: 'soft', textContent: pvpDefense ? 'Fights for you when others attack you in the classic Arena. Harder to kill and harder to debuff.' : 'For attacking in the classic Arena: go first, weaken them, then hit hard.' }),
+    ...withMore(el('p', { className: 'soft', textContent: pvpDefense ? 'Your defense in the classic Arena: harder to kill and harder to debuff.' : 'For attacking in the classic Arena: go first, weaken them, then hit hard.' }), ["The app can't see your opponents. If your debuffs get resisted a lot, choose a higher number."]),
     el('div', { className: 'picks two' }, ...[level('Enemy resistance to beat', 'enemyResistance'), pvpDefense && level('Enemy accuracy to resist', 'enemyAccuracy')].filter(Boolean)),
-    el('p', { className: 'fine', textContent: `The app can't see your opponents. If your debuffs get resisted a lot, choose a higher number.` }),
+
     el('div', { className: 'mustPlay' }, el('b', { textContent: 'Must be on the team' }), el('div', { className: 'chips' },
       ...chosen.map(c => { const b = toggle(`${c.name} \u00d7`, true, () => wishPvp({ champions: pvpWish.champions.filter(id => id !== c.id) })); b.setAttribute('aria-label', `Take ${c.name} off the list`); return b; }),
       ...chosen.length < 4 ? [el('button', { type: 'button', textContent: chosen.length ? 'Add another' : 'Choose a champion', onclick: () => pickChampion(pvpWish.champions, c => wishPvp({ champions: [...chosen.map(x => x.id), c.id] })) })] : [])));
@@ -942,15 +941,13 @@ function pvpResult(t) {
     // A defense team is saved on another screen in Raid.
     !t.defense && setButton(rows.map(([, c]) => c.id).sort((a, b) => (b === leader?.championId) - (a === leader?.championId)), rows.filter(([m]) => !m.build.gear.every(g => g.alreadyOn)).map(([, c]) => c.id), true),
     el('div', { className: 'columns' },
-      el('div', { className: 'info' }, ...[el('b', { textContent: 'Who acts when' }),
+      el('div', { className: 'info' }, ...[...withMore(el('b', { textContent: 'Who acts when' }), ["Raid's gear screen shows speed without the leader's aura.", 'The order also counts Turn Meter fills and speed buffs of your own team. Enemies that fill their own Turn Meter can still cut in.']),
         el('ol', { className: 'turns' }, ...t.turns.map(x => el('li', {}, el('span', { textContent: nameOf(x.championId) }), el('span', { textContent: speedOf(x) })))),
         !t.inOrder && el('p', { className: 'flag', textContent: "That isn't the best order: buffs and debuffs should come before the damage. Your gear doesn't allow it yet. Raise the speed of whoever is too late, or lower the speed of whoever is too early." }),
-        last && el('p', { textContent: last.outruns === t.turns[0].outruns ? `Your whole team acts before enemies slower than ${count(last.outruns)} speed.` : `Your first champion acts before enemies slower than ${count(t.turns[0].outruns)} speed, and your whole team before those slower than ${count(last.outruns)}.` }),
-        el('p', { className: 'fine', textContent: "Raid's gear screen shows speed without the leader's aura. The order also counts Turn Meter fills and speed buffs of your own team. Enemies that fill their own Turn Meter can still cut in." })].filter(Boolean)),
-      el('div', { className: 'info targets' }, el('b', { textContent: 'Jobs and stats' }), el('ul', {}, ...rows.map(([m, c]) => el('li', {}, el('span', {}, el('b', { textContent: c.name }), el('br'), el('small', { textContent: `${pvpJobs[m.role][1]}${m.brings.length ? `. Brings ${m.brings.join(', ')}` : ''}.` })), el('span', { className: 'goals' }, ...pvpStats(t, m))))))),
+        last && el('p', { textContent: last.outruns === t.turns[0].outruns ? `Your whole team acts before enemies slower than ${count(last.outruns)} speed.` : `Your first champion acts before enemies slower than ${count(t.turns[0].outruns)} speed, and your whole team before those slower than ${count(last.outruns)}.` })].filter(Boolean)),
+      el('div', { className: 'info targets' }, ...withMore(el('b', { textContent: 'Jobs and stats' }), ["Chosen by what their skills do, speed, damage and level. Most passives and masteries aren't counted, and it's no promise that the team wins."]), el('ul', {}, ...rows.map(([m, c]) => el('li', {}, el('span', {}, el('b', { textContent: c.name }), el('br'), el('small', { textContent: `${pvpJobs[m.role][1]}${m.brings.length ? `. Brings ${m.brings.join(', ')}` : ''}.` })), el('span', { className: 'goals' }, ...pvpStats(t, m))))))),
     el('p', { className: 'leadText' }, ...leader ? [el('b', { textContent: `Leader: ${nameOf(leader.championId)}` }), el('br'), `Aura: ${leader.aura}`] : ['Nobody on this team has an aura that works in the Arena, so anyone can lead.']),
-    whyBox(t, { defense: t.defense }),
-    el('p', { className: 'fine', textContent: "Chosen by what their skills do, speed, damage and level. Most passives and masteries aren't counted, and it's no promise that the team wins." })].filter(Boolean);
+    whyBox(t, { defense: t.defense })].filter(Boolean);
 }
 /** The stats that matter for a job, with what was asked for. */
 function pvpStats(t, m) {
@@ -998,12 +995,15 @@ function readyBox(t) {
   const none = r.damage != null && Math.max(r.high ?? 0, r.damage) < 500;
   if (none) return el('div', { className: 'info ready' }, el('b', { textContent: 'Hardly any damage' }), el('p', { textContent: 'The estimate sees this team fall before it can deal damage worth counting. An easier difficulty is a better start.' }));
   if (r.damage) return el('div', { className: 'info ready' },
-    el('b', { textContent: range ? `About ${millions(r.low)} to ${millions(r.high)} ${unit} damage` : `About ${millions(r.damage)} ${unit} damage` }),
-    range && el('p', { textContent: `Around ${millions(r.damage)} ${unit} with average luck. The low number is with bad luck, the high one with good luck, each the average of several fights. A very lucky or unlucky fight can still land outside.` }),
-    el('p', { textContent: `${Math.floor(t.stage / 1e6) === 8 ? `The team lasts for about ${r.bossTurns} turns of the heads together.` : Math.floor(t.stage / 1e6) === 13 && r.bossTurns >= 65 ? 'The team lasts until the battle ends after 65 turns of the boss.' : `The team lasts until about the boss\u0027s turn ${r.bossTurns}.`} Teams are compared by the damage with average luck here, because damage is what counts and nobody has to win.` }),
-    Math.floor(t.stage / 1e6) === 8 && el('p', { textContent: 'The estimate attacks a head that has devoured a champion first, then an Exposed Neck, then the weakest head.' }),
-    Math.floor(t.stage / 1e6) === 13 && el('p', { textContent: 'Completed Trials make its Ultimate Form stronger, and the estimate counts that. The damage multiplier for Trials in Chimera Clash isn\u0027t included.' }),
-    el('p', { textContent: "It hasn\u0027t been compared with enough real fights yet. If your own team really does more than this, keep it: star it with Favorite equipped." }),
+    ...withMore(el('b', { textContent: range ? `About ${millions(r.low)} to ${millions(r.high)} ${unit} damage` : `About ${millions(r.damage)} ${unit} damage` }), [
+      range && 'The low number is with bad luck, the high one with good luck, each the average of several fights. A very lucky or unlucky fight can still land outside.',
+      'Teams are compared by the damage with average luck here, because damage is what counts and nobody has to win.',
+      Math.floor(t.stage / 1e6) === 8 && 'The estimate attacks a head that has devoured a champion first, then an Exposed Neck, then the weakest head.',
+      Math.floor(t.stage / 1e6) === 13 && 'Completed Trials make its Ultimate Form stronger, and the estimate counts that. The damage multiplier for Trials in Chimera Clash isn\u0027t included.',
+      'If your own team really does more than this, keep it: star it with Favorite equipped.']),
+    range && el('p', { textContent: `Around ${millions(r.damage)} ${unit} with average luck.` }),
+    el('p', { textContent: `${Math.floor(t.stage / 1e6) === 8 ? `The team lasts for about ${r.bossTurns} turns of the heads together.` : Math.floor(t.stage / 1e6) === 13 && r.bossTurns >= 65 ? 'The team lasts until the battle ends after 65 turns of the boss.' : `The team lasts until about the boss\u0027s turn ${r.bossTurns}.`}` }),
+    el('p', { className: 'fine', textContent: 'An estimate, not compared with enough real fights yet.' }),
     r.first.length > 0 && el('h3', { textContent: 'Upgrade these first' }),
     r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`))));
   const names = r.grow.map(byId).filter(Boolean).map(c => c.name), small = t.members.map(m => byId(m.championId)).filter(c => c && (c.rank < 6 || c.level < 60));
@@ -1013,16 +1013,18 @@ function readyBox(t) {
     : names.length ? `Gear alone won't be enough. Raise ${names.join(', ')} to 6 stars, level 60, and upgrade the gear to +${r.gearLevel}.` : `Upgrade all of this gear to +${r.gearLevel}, and it should be enough.`;
   return el('div', { className: 'info ready' },
     r.beaten && !won && el('p', { textContent: 'You have beaten this stage before.' }),
-    el('b', { className: `verdict ${won ? 'Likely' : r.now}`, textContent: won ? 'You have beaten this stage' : { Likely: 'Looks strong enough', Maybe: 'Could go either way', NotYet: 'Not strong enough yet' }[r.now] ?? '' }),
-    r.unsure && el('p', { textContent: `${paper ? 'Strong enough on paper, but t' : 'T'}his boss has rules of its own, and this estimate hasn't been compared with enough real wins. A win can't be predicted here until you've beaten this stage.` }),
-    r.shaky && !won && el('p', { textContent: "Turn order can decide this one: a few points of speed more or less turn the estimate around. If you lose, try a small speed change before you spend a lot on upgrades." }),
+    ...withMore(el('b', { className: `verdict ${won ? 'Likely' : r.now}`, textContent: won ? 'You have beaten this stage' : { Likely: 'Looks strong enough', Maybe: 'Could go either way', NotYet: 'Not strong enough yet' }[r.now] ?? '' }), [
+      "An estimate from your stats and the enemies' own. It can't count a few rare passives of champions.",
+      r.unsure && "This boss has rules of its own, and the estimate hasn't been compared with enough real wins.",
+      r.shaky && !won && 'A few points of speed more or less turn the estimate around. If you lose, try a small speed change before you spend a lot on upgrades.']),
+    r.unsure && el('p', { textContent: `${paper ? 'Strong enough on paper, but a' : 'A'} win can't be predicted here until you've beaten this stage.` }),
+    r.shaky && !won && el('p', { textContent: 'Turn order can decide this one.' }),
     advice && el('p', { textContent: advice }),
     r.tryStage && el('button', { type: 'button', textContent: `Try ${r.tryName} first`, onclick: () => { if (isTurns(r.tryStage)) return setTurns({ stage: r.tryStage % turnPart }), scrollTo(0, 0); stageAt = r.tryStage; save('stage', stageAt); drawStages(); scrollTo(0, 0); } }),
     r.now !== 'Likely' && !paper && r.first.length > 0 && eventTip(),
     r.now !== 'Likely' && !paper && r.first.length > 0 && el('h3', { textContent: 'Upgrade these first' }),
     r.now !== 'Likely' && !paper && r.first.length > 0 && el('ol', {}, ...r.first.map(x => el('li', {}, el('b', { textContent: `${byId(x.championId)?.name ?? '?'}: ${x.slot}` }), ` +${x.from} to +${x.to.level} (${x.to.main})`, x.to.silver != null && el('small', { textContent: `About ${silver(x.to.silver)} silver` })))),
-    r.now !== 'Likely' && !paper && silverNote(r.first.map(x => x.to)),
-    el('p', { className: 'fine', textContent: "An estimate from your stats and the enemies' own. It can't count a few rare passives of champions." }));
+    r.now !== 'Likely' && !paper && silverNote(r.first.map(x => x.to)));
 }
 
 /** A report of a real fight, as text to compare with the estimate. Only when the player taps the button, and nothing leaves the device by itself. */
@@ -1116,11 +1118,12 @@ function charmBox(c) {
     el('p', { textContent: `${p.why}.${p.wornBy ? ` ${p.wornBy} wears it now.` : ''}` }), el('details', {}, el('summary', { textContent: 'What it does' }), el('p', { className: 'fine', textContent: p.text })));
   const part = (title, list, none, mine, relic) => [el('h3', { textContent: title }), ...list.length ? list.map(p => pick(p, mine, relic)) : [el('p', { className: 'soft', textContent: none })]];
   const fill = a => box.replaceChildren(...!a.ready ? [el('p', { textContent: 'Sync once, and this shows which blessing and relic suit them.' }), syncButton()] : [
-    el('p', { textContent: `Now: ${a.blessing ?? 'no blessing'}, ${a.relic ?? 'no relic'}. Awakening: ${a.awakening} of 6 stars.` }),
+    ...withMore(el('p', { textContent: `Now: ${a.blessing ?? 'no blessing'}, ${a.relic ?? 'no relic'}. Awakening: ${a.awakening} of 6 stars.` }), [
+      el('p', {}, 'Advice only: you choose in Raid. It goes by their skills, stats, role and awakening, and by the ratings of ', link('https://ayumilove.net/raid-shadow-legends-champion-blessings-guide/', 'Ayumilove'), ' and ', link('https://www.inteleria.com/raid-shadow-legends-relic-tier-list/', 'InTeleria'), '.'),
+      'The app\'s fights don\'t count what blessings and relics do.']),
     ...a.notes.map(textContent => el('p', { className: 'soft', textContent })),
     ...part('Blessing for dungeons and bosses', a.bosses, 'Nothing stands out for them.'), ...part('Blessing for the Arena', a.arena, 'Nothing stands out for them.'),
-    ...part('Best relics you have', a.mine, 'None of your relics suits them.', true, true), ...part('Relics to aim for', a.best, 'Nothing stands out for them.', false, true),
-    el('p', { className: 'fine' }, 'Advice only: you choose in Raid. It goes by their skills, stats, role and awakening, and by the ratings of ', link('https://ayumilove.net/raid-shadow-legends-champion-blessings-guide/', 'Ayumilove'), ' and ', link('https://www.inteleria.com/raid-shadow-legends-relic-tier-list/', 'InTeleria'), '. The app\'s fights don\'t count what blessings and relics do.')]);
+    ...part('Best relics you have', a.mine, 'None of your relics suits them.', true, true), ...part('Relics to aim for', a.best, 'Nothing stands out for them.', false, true)]);
   const known = charmsKnown.of.get(c.id);
   if (known) fill(known);
   else ask('charms', { champion: c.id }).then(a => { charmsKnown.of?.set(c.id, a); fill(a); }, e => box.replaceChildren(el('p', { className: 'error', textContent: e.message })));
@@ -1164,11 +1167,11 @@ function drawChampion() {
   $('flags').replaceChildren(...[vaultFlag([current]), ...build ? [...flagsOf(build), pickedFrom(build.tested || build.combinations)] : []].filter(Boolean));
   const result = alone() && solo?.stage === tabStage() ? solo : null;
   $('solo').replaceChildren(...!result ? [] : [el('div', { className: 'info' },
-    el('p', {}, el('b', { textContent: 'Now: ' }), verdict(result.now), `. ${soloText(result.now)}`),
+    ...withMore(el('p', {}, el('b', { textContent: 'Now: ' }), verdict(result.now), `. ${soloText(result.now)}`), ["An estimate with average luck. A few rare passives of champions aren't counted."]),
     result.best && (result.best.verdict === 'NotYet' && build?.gear.length && build.gear.every(g => g.alreadyOn) ? el('p', { textContent: "None of your gear gets closer without giving something up, so this is what's on now." })
       : el('p', {}, el('b', { textContent: 'With this gear: ' }), verdict(result.best), `. ${soloText(result.best)}`)),
     result.now.bossRules?.length > 0 && el('p', { className: 'fine', textContent: `The boss has rules this can't count (${result.now.bossRules.join(', ')}), so it never says Likely here.` }),
-    el('p', { className: 'fine', textContent: "An estimate with average luck. A few rare passives of champions aren't counted." }),
+
     result.oldSync && el('p', { className: 'fine', textContent: 'Sync once to count all passives and masteries, also the bosses\'. Until then this can be off.' }), result.oldSync && syncButton())]);
 
   const place = build && { goal: build.goal }, c = current, done = b => { builds = builds.map(x => x.goal === b.goal ? b : x); if (current === c) drawChampion(); };
@@ -1221,12 +1224,11 @@ function damageBox(c, build) {
   const box = el('div', { className: 'info gauge damage', hidden: true }), key = JSON.stringify([status.syncedAt, c.id, build.now, build.stats]);
   const fill = rows => {
     box.hidden = !rows.length;
-    box.replaceChildren(el('b', { textContent: 'Damage per skill' }), el('ul', {}, ...rows.map(d => {
+    box.replaceChildren(...withMore(el('b', { textContent: 'Damage per skill' }), ["An estimate: all hits on one enemy with average crits, before its defense. Buffs, passives and poison aren't counted."]), el('ul', {}, ...rows.map(d => {
       const change = d.before ? Math.round((d.after / d.before - 1) * 100) : 0, same = d.before == null || d.before === d.after;
       return el('li', {}, el('span', { textContent: d.name + (d.plusEnemyHealth ? ' *' : '') }), el('span', {}, same ? '' : `${count(d.before)} \u2192 `, el('b', { textContent: count(d.after) }),
         same || !d.before ? '' : el('span', { className: change > 0 ? 'up' : change < 0 ? 'down' : 'soft', textContent: ` ${change > 0 ? '+' : change < 0 ? '\u2212' : ''}${Math.abs(change)}%` })));
-    })), ...[rows.some(d => d.plusEnemyHealth) && el('p', { className: 'fine', textContent: "* Also hits for part of the enemy's HP, which isn't in the number." }),
-      el('p', { className: 'fine', textContent: "An estimate: all hits on one enemy with average crits, before its defense. Buffs, passives and poison aren't counted." })].filter(Boolean));
+    })), ...[rows.some(d => d.plusEnemyHealth) && el('p', { className: 'fine', textContent: "* Also hits for part of the enemy's HP, which isn't in the number." })].filter(Boolean));
   };
   if (damages.has(key)) fill(damages.get(key));
   else ask('skillDamage', { champion: c.id, before: build.now, after: build.stats }).then(rows => { damages.set(key, rows); fill(rows); }).catch(() => {}); // the build works without it
@@ -1522,21 +1524,26 @@ function gaugeBox(ids, builds, first = '') {
     const both = list.some(x => x.geared), can = list.filter(x => x.now.likely || x.geared?.likely), none = list.filter(x => !can.includes(x));
     // The dungeon you're looking at first, then the ones with the most stages: those drop gear.
     can.sort((a, b) => (b.place === first) - (a.place === first) || b.last - a.last);
-    box.replaceChildren(el('b', { textContent: 'How far this team gets' }),
-      el('p', { className: 'soft', textContent: both ? 'The hardest stage they likely beat now, and with the suggested gear on.' : 'The hardest stage they likely beat with the gear they wear now.' }),
+    box.replaceChildren(...withMore(el('b', { textContent: 'How far this team gets' }), [both ? 'The hardest stage they likely beat now, and with the suggested gear on.' : 'The hardest stage they likely beat with the gear they wear now.', "An estimate. It can't count a few rare passives of champions, so go up one stage at a time."]),
       el('ul', {}, ...can.map(x => el('li', {}, el('span', { textContent: name(x) }),
         el('span', {}, el('b', { textContent: far(x.now) }), x.now.maybe > (x.now.likely ?? 0) && el('small', { textContent: `, maybe ${x.now.maybe}` }), x.geared && x.geared.likely !== x.now.likely && el('span', { className: 'gain', textContent: ` \u2192 ${far(x.geared)}` }))))),
-      none.length > 0 && el('p', { className: 'soft', textContent: `Not yet: ${none.map(name).join('; ')}.` }),
-      el('p', { className: 'fine', textContent: "An estimate. It can't count a few rare passives of champions, so go up one stage at a time." }));
+      none.length > 0 && el('p', { className: 'soft', textContent: `Not yet: ${none.map(name).join('; ')}.` }));
   }).catch(e => { gauges.delete(key); box.replaceChildren(el('p', { className: 'error', textContent: e.message })); });
   return box;
 }
 
 /** A heading with a small "i" button that shows and hides the details under what always shows, so they don't fill the screen. */
+const moreOpen = new Set(); // by heading, so a page that draws itself again doesn't close what somebody is reading
 function withMore(head, lines, ...shown) {
-  if (!lines?.length) return [head, ...shown];
-  const box = el('div', { className: 'moreText', hidden: true }, ...lines.map(t => el('p', { textContent: t })));
-  const button = el('button', { type: 'button', className: 'moreButton', ariaLabel: 'More details', ariaExpanded: 'false', textContent: 'i', onclick: () => { box.hidden = !box.hidden; button.ariaExpanded = String(!box.hidden); } });
+  lines = (lines ?? []).filter(Boolean);
+  shown = shown.filter(Boolean);
+  if (!lines.length) return [head, ...shown];
+  const key = head.textContent, box = el('div', { className: 'moreText', hidden: !moreOpen.has(key) }, ...lines.map(t => typeof t === 'string' ? el('p', { textContent: t }) : t));
+  const button = el('button', { type: 'button', className: 'moreButton', ariaLabel: 'More details', ariaExpanded: String(!box.hidden), textContent: 'i', onclick: () => {
+    box.hidden = !box.hidden;
+    button.ariaExpanded = String(!box.hidden);
+    if (box.hidden) moreOpen.delete(key); else moreOpen.add(key);
+  } });
   return [el('div', { className: 'moreHead' }, head, button), ...shown, box];
 }
 
@@ -1546,7 +1553,7 @@ function substats(g) {
   const row = (name, list) => list.length > 0 && el('div', {}, el('span', { textContent: name }), el('ul', {}, ...list.map(x => el('li', { className: x.has ? 'has' : '', ariaLabel: x.has ? `${x.name}, on this piece` : x.name, textContent: x.name }))));
   ask('substats', { gear: g.gearId }).then(({ advice }) => {
     if (!advice) return;
-    box.replaceChildren(...[el('h3', { textContent: `Substats for ${advice.for}` }), row('Recommended', advice.best), row('Acceptable', advice.fine), el('p', { className: 'soft', textContent: 'Checked ones are on this piece already.' })].filter(Boolean));
+    box.replaceChildren(...[el('h3', { textContent: `Substats for ${advice.for}` }), row('Recommended', advice.best), row('Acceptable', advice.fine)].filter(Boolean));
   }).catch(() => {});
   return box;
 }
@@ -1566,7 +1573,7 @@ const steps = { Health: v => v * 0.1, Attack: v => v * 0.1, Defense: v => v * 0.
 const raisable = b => b && !b.goal.startsWith('Solo ') && !(status.syncedAt && new Date(b.gearFrom) < new Date(status.syncedAt));
 /** Under a suggested build's stats. */
 const raiseHint = (c, place, build, done) => el('div', { className: 'raiseHint' }, el('button', { type: 'button', className: 'wide', textContent: 'Choose stats', onclick: () => openTrial(c, place, build, null, done) }),
-  el('p', { className: 'soft', textContent: 'Or tap + to raise one stat a bit. Tap a stat\'s name to lock it, so a change won\'t lower it. Nothing changes until you keep it.' }));
+  ...withMore(el('p', { className: 'soft', textContent: 'Or tap + to raise one stat, or a stat\'s name to lock it.' }), ['A locked stat won\'t be lowered by a change. Nothing changes until you keep it.']));
 /** Locked stats: asking for more of another stat may not cost these. They belong to one suggestion, and are forgotten when the app closes. */
 const locks = new Map();
 function locksOf(c, build) {
@@ -1966,7 +1973,7 @@ function farBox(plan) {
   return el('div', { className: 'info farBox' }, select('Judge my gear for', [option('', `Automatic: ${farNames[plan.found]}`, !choices.cleanFor), ...Object.entries(farNames).map(([v, text]) => option(v, text, choices.cleanFor === v))], async v => {
     $('gearError').textContent = '';
     try { choices = await ask('saveChoices', { choices: { cleanFor: v || null } }); cleanup = await ask('cleanup'); drawCleanup(); } catch (e) { $('gearError').textContent = e.message; }
-  }), el('p', { className: 'fine', textContent: `${farText[plan.for]}${choices.cleanFor ? '' : ' Goes by the highest stages you have beaten in the four gear dungeons and your level 60 champions.'}` }));
+  }), ...withMore(el('p', { className: 'fine', textContent: farText[plan.for] }), ['Automatic goes by the highest stages you have beaten in the four gear dungeons and your level 60 champions.']));
 }
 const pieces = n => `${count(n)} ${n === 1 ? 'piece' : 'pieces'}`;
 function drawCleanup() {
@@ -2166,7 +2173,7 @@ function mercyBox(page) {
       Object.assign(el('button', { type: 'button', className: 'mercyCount', textContent: `${m.exact ? '' : 'at least '}${count(m.since)}`, onclick: edit }), { ariaLabel: `${name}: ${m.exact ? '' : 'at least '}${m.since}. Change it` }));
     return li;
   };
-  return [el('p', { className: 'soft', textContent: 'How many shards you have opened since your last champion of each rarity, counted from sync to sync.' }), el('p', { className: 'soft', textContent: '"At least" turns into the real number once the app sees your next one. Know yours already? Tap the number.' }),
+  return [...withMore(el('p', { className: 'soft', textContent: 'Shards opened since your last champion of each rarity. Tap a number to correct it.' }), ['Counted from sync to sync. "At least" turns into the real number once the app sees your next one.']),
     el('div', { className: 'eventGrid' }, ...page.mercy.map(s => el('div', { className: 'info' }, el('b', { textContent: s.name }), el('p', { className: 'soft', textContent: `You have ${count(s.have)}. Opened ${count(s.opened)} in all.` }), el('ul', { className: 'rules mercy' }, ...s.lines.map(m => line(s, m))))))];
 }
 function fragmentBox(f) {
@@ -2247,7 +2254,7 @@ function oddsBox(v, left) {
   };
   const needed = o.shards.map(s => [s, s.needed[at]]).filter(([, n]) => n != null);
   box.append(...[
-    el('p', {}, 'Your chance to get there: ', el('b', { className: `verdict ${chanceClass(o.chances[at])}`, textContent: chance(o.chances[at]) })),
+    ...withMore(el('p', {}, 'Your chance to get there: ', el('b', { className: `verdict ${chanceClass(o.chances[at])}`, textContent: chance(o.chances[at]) })), ["From Raid's own summoning chances and your mercy counters on the Mercy page. Where a counter says at least, your real chance is the same or better. 2x events aren't counted."]),
     mine.length ? el('p', { className: 'soft', textContent: `Counts opening these shards:` }) : el('p', { className: 'soft', textContent: 'You have no shards to open right now.' }),
     mine.length > 0 && el('div', { className: 'chips small' }, ...mine.map(s => toggle(`${s.name} (${count(s.have)})`, o.used.includes(s.type), () => use(s.type)))),
     o.high > 0 && el('p', {}, 'That gives about ', el('b', { textContent: `${count(o.average)} points` }), o.high > o.low ? `, mostly ${count(o.low)} to ${count(o.high)}` : '', o.sure > 0 && `, with ${count(o.sure)} from fusions you can do now`, '.'),
@@ -2255,8 +2262,7 @@ function oddsBox(v, left) {
     needed.length > 0 && el('ul', { className: 'rules' }, ...needed.map(([s, n]) => el('li', {}, el('span', {}, s.name, el('small', { textContent: `You have ${count(s.have)}, ${count(s.each)} points each on average` })), el('b', { textContent: `about ${count(n)}` })))),
     o.fusions.length > 0 && el('h3', { textContent: 'Fusions that give points' }),
     o.fusions.length > 0 && el('ul', { className: 'rules' }, ...o.fusions.map(f => el('li', {}, el('span', {}, f.name, el('small', { textContent: f.ready ? 'You can fuse it now. Already counted.' : `${Math.round(f.progress * 100)}% done, ${silver(f.silver)} silver to go` })), el('b', { textContent: `+${count(f.points)}` })))),
-    el('details', {}, el('summary', { textContent: 'Chance for every reward' }), el('ul', { className: 'rules' }, ...e.goals.map((g, i) => el('li', {}, el('span', {}, `${count(g.points)} points`, el('small', { textContent: rewardsText(g) })), el('b', { className: `verdict ${chanceClass(o.chances[i])}`, textContent: chance(o.chances[i]) }))))),
-    el('p', { className: 'fine', textContent: "From Raid's own summoning chances and your mercy counters on the Mercy page. Where a counter says at least, your real chance is the same or better. 2x events aren't counted." })].filter(Boolean));
+    el('details', {}, el('summary', { textContent: 'Chance for every reward' }), el('ul', { className: 'rules' }, ...e.goals.map((g, i) => el('li', {}, el('span', {}, `${count(g.points)} points`, el('small', { textContent: rewardsText(g) })), el('b', { className: `verdict ${chanceClass(o.chances[i])}`, textContent: chance(o.chances[i]) })))))].filter(Boolean));
   return box;
 }
 /** What gives points, in words. Tasks that give the same are one line. */

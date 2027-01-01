@@ -272,14 +272,20 @@ dialog .must { max-width: none; margin: 14px 0; }
 #spareDialog h3 { margin: 18px 0 4px; }
 #spareDialog p { margin: 0 0 12px; }
 #spareDialog .wide { width: 100%; margin: 10px 0 0; }
-.moreHead { display: flex; align-items: center; gap: 2px; margin: 12px 0 0; }
-#spareDialog .moreHead h3 { margin: 0; }
-.moreButton { position: relative; width: 44px; min-height: 44px; padding: 0; background: none; box-shadow: none; color: var(--soft); font: italic 600 14px/1 Georgia, serif; }
+.moreHead { display: flex; align-items: center; gap: 2px; margin: 8px 0; }
+.moreHead > :first-child { margin: 0; }
+.moreHead:has(> h2) { margin: 28px 0 10px; }
+.moreHead:has(> h3) { margin: 18px 0 4px; }
+.info > .moreHead:first-child { margin-top: 0; }
+.info > .moreHead > b { font-size: 15px; }
+.info > .moreHead > .verdict { font: 600 17px/1.3 var(--display); }
+#spareDialog .moreHead > * { margin: 0; }
+.moreButton, .info > .moreHead > .moreButton { position: relative; flex: none; width: 44px; min-height: 44px; margin: -11px 0; padding: 0; background: none; box-shadow: none; color: var(--soft); font: italic 600 14px/1 Georgia, serif; }
 .moreButton::before { content: ""; position: absolute; inset: 11px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; }
 .moreButton[aria-expanded=true] { color: var(--gold); }
 .moreText { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--r1); background: rgb(0 0 0 / .22); color: var(--soft); font-size: 13px; }
-#spareDialog .moreText p { margin: 0 0 8px; }
-#spareDialog .moreText p:last-child { margin: 0; }
+.moreText p, :is(#spareDialog, .charm) .moreText p { margin: 0 0 8px; }
+.moreText p:last-child, #spareDialog .moreText p:last-child { margin: 0; }
 #spareDialog .needsPc p { margin: 6px 0 0; font-size: 13px; }
 .spareSteps { display: grid; grid-template-columns: 1fr 1fr; }
 .farmGear { display: grid; gap: 2px 28px; margin: 6px 0 16px; }
