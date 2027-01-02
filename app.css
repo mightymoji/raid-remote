@@ -586,6 +586,10 @@ progress::-moz-progress-bar { border-radius: 99px; background: var(--gold); }
 .when:is(.missed, .over) :is(b, .face) { opacity: .62; }
 .nowLine { position: absolute; top: 0; bottom: 0; left: calc(var(--at) / var(--days) * 100%); width: 2px; background: var(--gold); pointer-events: none; }
 .said { min-height: 3em; }
+.never { margin-top: 12px; }
+.never > div > * + * { margin-top: 12px; }
+.never button:disabled { opacity: .6; }
+.never label { display: grid; gap: 6px; }
 .mercy li { align-items: center; }
 .pulls { list-style: none; margin: 0; padding: 0; }
 .pull { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 8px 0; }

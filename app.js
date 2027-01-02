@@ -1973,7 +1973,25 @@ function farBox(plan) {
   return el('div', { className: 'info farBox' }, select('Judge my gear for', [option('', `Automatic: ${farNames[plan.found]}`, !choices.cleanFor), ...Object.entries(farNames).map(([v, text]) => option(v, text, choices.cleanFor === v))], async v => {
     $('gearError').textContent = '';
     try { choices = await ask('saveChoices', { choices: { cleanFor: v || null } }); cleanup = await ask('cleanup'); drawCleanup(); } catch (e) { $('gearError').textContent = e.message; }
-  }), ...withMore(el('p', { className: 'fine', textContent: farText[plan.for] }), ['Automatic goes by the highest stages you have beaten in the four gear dungeons and your level 60 champions.']));
+  }), ...withMore(el('p', { className: 'fine', textContent: farText[plan.for] }), ['Automatic goes by the highest stages you have beaten in the four gear dungeons and your level 60 champions.']), neverBox(plan));
+}
+let neverOpen = false;
+/** Gear the player never wants on the sell list, whatever its stats: rare sets, sets of their choice, or everything from a rarity on. */
+function neverBox(plan) {
+  const mine = choices.keepSets ?? [], from = choices.keepRarity ?? '', rare = !!choices.keepRareSets;
+  const change = async c => {
+    $('gearError').textContent = '';
+    try { choices = await ask('saveChoices', { choices: c }); cleanup = await ask('cleanup'); drawCleanup(); } catch (e) { $('gearError').textContent = e.message; }
+  };
+  const said = [rare && 'rare sets', mine.length > 0 && `${mine.length} ${mine.length === 1 ? 'set' : 'sets'} you chose`, from && `${from}${from === 'Mythical' ? '' : ' and better'}`].filter(Boolean);
+  const box = el('details', { className: 'never', open: neverOpen }, el('summary', { textContent: `Never sell: ${said.join(', ') || 'nothing chosen'}` }), el('div', {},
+    ...plan.rareKnown ? withMore(el('div', { className: 'chips' }, toggle('Keep rare sets', rare, () => change({ keepRareSets: !rare }))), ['Rare sets are the ones no campaign or dungeon stage drops, by the game\u0027s own data. They come from places such as the Forge, clan bosses and events.',
+      `Yours: ${plan.sets.filter(x => x.rare).map(x => x.name).join(', ') || 'none yet'}.`]) : [el('p', { className: 'fine', textContent: 'Sync once to tell which sets are rare.' }), syncButton()],
+    select('Keep by rarity', [['', 'Off'], ['Epic', 'Epic and better'], ['Legendary', 'Legendary and better'], ['Mythical', 'Mythical']].map(([v, text]) => option(v, text, v === from)), v => change({ keepRarity: v || null })),
+    el('h3', { textContent: 'Keep these sets' }),
+    el('div', { className: 'chips small', role: 'group', ariaLabel: 'Keep these sets' }, ...plan.sets.map(x => toggle(`${x.name} (${x.pieces})`, mine.includes(x.id) || rare && x.rare, () => change({ keepSets: mine.includes(x.id) ? mine.filter(id => id !== x.id) : [...mine, x.id] }))).map((b, i) => { if (rare && plan.sets[i].rare) b.disabled = true; return b; }))));
+  box.ontoggle = () => { neverOpen = box.open; };
+  return plan.spared > 0 ? el('div', {}, box, el('p', { className: 'fine', textContent: `${pieces(plan.spared)} left off the sell list because of this.` })) : box;
 }
 const pieces = n => `${count(n)} ${n === 1 ? 'piece' : 'pieces'}`;
 function drawCleanup() {
