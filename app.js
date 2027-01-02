@@ -2179,6 +2179,7 @@ function drawMercy() { $('mercyPage').replaceChildren(...mercyBox(events.page));
 function mercyBox(page) {
   if (!page?.mercy) return [el('div', { className: 'info' }, el('p', { textContent: 'Sync once and the app starts counting your mercy for every kind of shard.' }), syncButton())];
   const shards = x => x.exact ? count(x.since ?? x.needed) : x.guess != null ? `about ${count(x.guess)}` : `at least ${count(x.since ?? x.needed)}`;
+  const many = n => `${count(n)} ${n === 1 ? 'shard' : 'shards'}`;
   const line = (s, m) => {
     const name = rarities.at(-m.rarity), left = m.after - m.since, li = el('li', {});
     const edit = () => {
@@ -2188,30 +2189,34 @@ function mercyBox(page) {
       li.replaceChildren(el('form', { onsubmit: keep }, el('label', {}, `Shards since your last ${name}`, box), el('button', { className: 'main', textContent: 'Save' })));
       box.focus(); box.select();
     };
-    li.append(el('span', {}, el('b', { textContent: name }), el('small', { textContent: `${left > 0 ? `Mercy starts after ${count(left)}${m.exact ? '' : ' or fewer'} more` : 'Mercy is on'}. Next one: ${m.exact ? '' : 'at least '}${+(m.next * 100).toFixed(1)}%` })),
-      Object.assign(el('button', { type: 'button', className: 'mercyCount', textContent: shards(m), onclick: edit }), { ariaLabel: `${name}: ${shards(m)}. Change it` }));
+    const unknown = !m.exact && m.guess == null && m.since === 0, none = m.exact && m.since === s.opened;
+    li.append(el('span', {}, el('b', { textContent: name }),
+        el('small', { textContent: left > 0 ? `Mercy starts ${m.exact ? 'in' : 'within'} ${many(left)}` : 'Mercy is on: the chance goes up with every shard' }),
+        el('small', { textContent: `Chance on your next shard: ${+(m.next * 100).toFixed(1)}%${m.exact ? '' : ' or higher'}` })),
+      Object.assign(el('button', { type: 'button', className: 'mercyCount', onclick: edit }, el('b', { textContent: unknown ? '?' : shards(m) }), el('small', { textContent: unknown ? 'not known yet' : none ? 'none so far' : 'since last one' })), { ariaLabel: `${name}: ${unknown ? 'not known yet' : `${shards(m)} shards, ${none ? 'none so far' : 'since the last one'}`}. Change it` }));
     return li;
   };
   const pull = ({ number, pull: p }) => {
-    const rarity = rarities.at(-p.rarity), who = p.champion, name = who?.name ?? (p.maybe.length ? `Which ${rarity} was it?` : `${rarity}, used up before the sync`);
+    const rarity = rarities.at(-p.rarity), who = p.champion, name = who?.name ?? (p.maybe.length ? `Which ${rarity} was it?` : `${rarity} you no longer have`);
     return tint(el('li', { className: 'pull' }, who ? el('span', { className: 'face' }, picture(`champion-${who.picture}`)) : el('span', { className: 'face unknown', textContent: '?' }),
-      el('span', {}, el('b', { textContent: name }), el('small', { textContent: `${rarity} \u00b7 ${new Date(p.at).toLocaleDateString([], { dateStyle: 'medium' })}` }), p.start && el('small', { className: 'start', textContent: 'Starting point' }),
+      el('span', {}, el('b', { textContent: name }), el('small', { textContent: `${rarity} \u00b7 ${new Date(p.at).toLocaleDateString([], { dateStyle: 'medium' })}` }), p.start && el('small', { className: 'start', textContent: 'Exact count starts here' }),
+        !who && p.maybe.length > 0 && el('small', { textContent: 'Tap the one this shard gave you:' }),
         !who && p.maybe.length > 0 && el('span', { className: 'chips small' }, ...p.maybe.map(c => el('button', { type: 'button', textContent: c.name, onclick: async () => {
           try { events = await ask('choosePull', { pull: number, champion: c.picture }); $('mercyError').textContent = ''; drawMercy(); } catch (x) { $('mercyError').textContent = x.message; }
         } })))),
-      el('span', { className: 'needed' }, el('b', { textContent: shards(p) }), el('small', { textContent: p.exact && p.needed === 1 ? 'shard' : 'shards' }))), { rarity });
+      el('span', { className: 'needed' }, el('small', { textContent: 'took' }), el('b', { textContent: shards(p) }), el('small', { textContent: p.exact && p.needed === 1 ? 'shard' : 'shards' }))), { rarity });
   };
   const history = s => {
-    if (!s.pulls.length) return [el('p', { className: 'fine', textContent: 'Your next rare champion from this shard shows here and sets the starting point.' })];
+    if (!s.pulls.length) return [el('p', { className: 'fine', textContent: `Your next ${s.lines.map(m => rarities.at(-m.rarity)).join(' or ')} from this shard shows here, with how many shards it took.` })];
     const list = s.pulls.map(pull), rest = list.splice(5);
     return [el('ul', { className: 'pulls' }, ...list), rest.length > 0 && el('details', {}, el('summary', { textContent: `Older ones (${rest.length})` }), el('ul', { className: 'pulls' }, ...rest))];
   };
-  return [...withMore(el('p', { className: 'soft', textContent: 'Shards opened since your last champion of each rarity. Tap a number to correct it.' }), [
-      'Raid doesn\u0027t show mercy, so the app works it out from sync to sync. Your first rare champion from a shard is the starting point: before it the count is only "at least". After it the count is known, and every new one shows how many shards it took.',
-      'Sync after opening shards, before using up the new champions as food. Raid numbers champions in the order they came, and gaps in between turn an exact number into "about" or "at least".',
-      'Only rarities with mercy are listed.']),
-    el('div', { className: 'eventGrid' }, ...page.mercy.map(s => el('div', { className: 'info' }, el('b', { textContent: s.name }), el('p', { className: 'soft', textContent: `You have ${count(s.have)}. Opened ${count(s.opened)} in all.` }), el('ul', { className: 'rules mercy' }, ...s.lines.map(m => line(s, m))),
-      el('h3', { textContent: 'Champions from it' }), ...history(s))))];
+  return [...withMore(el('p', { className: 'soft', textContent: 'How many shards you opened since your last champion of each rarity. Know the real number? Tap it to change it.' }), [
+      'What mercy is: after a certain number of shards without a rarity, your chance goes up with every shard. When you get one, the count starts over.',
+      'Raid doesn\u0027t show this count, so the app works it out at every sync. Sync right after opening shards, before you use the new champions as food.',
+      '"?", "at least" and "about" mean the exact number isn\u0027t known. Your next champion of that rarity starts the count over.']),
+    el('div', { className: 'eventGrid' }, ...page.mercy.map(s => el('div', { className: 'info' }, el('b', { textContent: s.name }), el('p', { className: 'soft', textContent: `${count(s.have)} left to open \u00b7 ${count(s.opened)} opened so far` }), el('ul', { className: 'rules mercy' }, ...s.lines.map(m => line(s, m))),
+      el('h3', { textContent: 'Your pulls' }), ...history(s))))];
 }
 function fragmentBox(f) {
   return el('div', { className: 'info fusion' }, el('div', { className: 'fusionTop' }, tint(el('span', { className: 'face' }, picture(`champion-${f.champion}`)), f), el('div', {}, el('b', { textContent: f.name }), el('p', { className: 'soft', textContent: `${count(f.have)} of ${count(f.need)} fragments` }))), bar(f.have / f.need, `${f.name}: ${f.have} of ${f.need} fragments`));

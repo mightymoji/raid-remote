@@ -600,7 +600,8 @@ progress::-moz-progress-bar { border-radius: 99px; background: var(--gold); }
 .pull .start { color: var(--gold); }
 .pull .chips { margin-top: 8px; }
 .needed { text-align: right; font-variant-numeric: tabular-nums; }
-.mercyCount { flex: none; min-height: 40px; padding: 0 12px; font-variant-numeric: tabular-nums; }
+.mercyCount { flex: none; display: grid; justify-items: center; min-width: 104px; min-height: 48px; padding: 6px 12px; font-variant-numeric: tabular-nums; }
+.mercyCount small { color: var(--soft); font-size: 12px; font-weight: 400; }
 .mercy form { display: flex; align-items: end; gap: 10px; width: 100%; }
 .mercy form label { flex: 1; margin: 0; }
 .mercy form input { width: 100%; }
