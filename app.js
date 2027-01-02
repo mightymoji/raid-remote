@@ -128,16 +128,11 @@ async function load() {
   status = await ask('status');
   // Another account: everything on this page belongs to the old one.
   if (before && status.key && before !== status.key) { location.hash = '#/'; location.reload(); return; }
-  goals = await ask('goals');
-  champions = status.champions ? await ask('champions') : [];
+  // All at once: waiting for each answer before the next question costs a phone on Wi-Fi a round trip every time.
+  const some = status.champions > 0;
+  [goals, champions, choices, { teams, builds: teamBuilds }, dungeonTeams, favoriteTeams, pvpTeams, vaultNotes, areas] = await Promise.all([ask('goals'), some ? ask('champions') : [], ask('choices'), ask('teams'),
+    ask('dungeonTeams'), ask('favoriteTeams'), ask('pvpTeams'), some ? ask('vaultNotes').catch(() => []) : [], ask('stages').catch(() => [])]); // no stages before the first sync
   champions.sort((a, b) => b.rank - a.rank || b.level - a.level || a.name.localeCompare(b.name));
-  choices = await ask('choices');
-  ({ teams, builds: teamBuilds } = await ask('teams'));
-  dungeonTeams = await ask('dungeonTeams');
-  favoriteTeams = await ask('favoriteTeams');
-  pvpTeams = await ask('pvpTeams');
-  vaultNotes = status.champions ? await ask('vaultNotes').catch(() => []) : [];
-  areas = await ask('stages').catch(() => []); // none before the first sync
   route();
 }
 
