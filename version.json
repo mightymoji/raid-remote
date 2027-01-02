@@ -1,0 +1,7 @@
+{
+  "version": "0.47.0",
+  "size": 52290957,
+  "sha256": "3CE275FF8B64E6A6D3AEA79B4F97299A00575C517A77E99C30C51C6FFB1C4B71",
+  "notes": "The app opens faster on phones. Saved data is protected against crashes and power cuts, and recovers by itself where it can. If a new version does not start, the one before it comes back. Raid Remote picks another port when its own is taken. Clearer messages when something goes wrong, or when Raid itself was updated.",
+  "signature": "KJzLsKAZsX\u002BreSKLP3AbvyELZAQvvFgLWGBHPus1f\u002B1vKq3lCJa7LNSTdVVyDkxAeyr\u002BpQfpogfzUDdCm1RcyQ=="
+}
